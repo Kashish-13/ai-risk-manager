@@ -12,18 +12,24 @@ A fraud-risk operations workspace created for the Razorpay Buildathon. Analysts 
 
 ## Product tour
 
+Navigation is grouped into **Workspace**, **Intelligence**, and **Administration**. The top bar searches alert (`AN-`), case (`CS-`), and batch (`BT-`) IDs, and the bell opens the pending queue.
+
 | Page | What it does |
 |---|---|
 | **Sign in / Create account** | Local accounts with Argon2id password hashing, validation, lockout after repeated failures, and server-side sessions. |
-| **Overview** | Workspace activity (your analyses, by period) kept separate from held-out model evaluation; activity, risk-distribution, score-histogram, performance, and outcome charts; recent analyses. |
-| **Transactions** | Filterable analysis history (ID, risk, status, source, date) and batch runs, with CSV export. |
-| **Analyze Transaction** | Amount + V1–V28 input, held-out demo samples, risk gauge, fraud probability vs. risk score, model decision, recommended next step, and exact per-transaction TreeSHAP factors. |
-| **Batch Analysis** | CSV upload with column/value validation (invalid rows rejected with reasons, never imputed), chunked scoring with progress, summaries, risk filter, enriched CSV download. |
-| **Investigation Center** | Review queue, case file, status (Pending / Escalated / Reviewed / Closed), notes, analyst verdict, and full case history. |
-| **Risk Analytics** | Precision, recall, F1, PR-AUC, ROC-AUC, confusion matrix and TP/FP/TN/FN with plain-language reading; workspace review status and analyst-feedback analytics. |
-| **Explainability** | Global feature importance from the fitted model and individual TreeSHAP explanations; importance is described as predictive influence, not causation. |
-| **Model Performance** | Held-out metrics, PR and ROC curves, confusion matrix, threshold, model/dataset/split information, and validation-stage model comparison. |
-| **Reports** | PDF risk summary and CSV exports: analysis history, investigation report, model performance summary, batch results. |
+| **Command Center** | Clickable KPI tiles (analyzed, flagged, high/critical, pending alerts, open cases) that open the matching filtered records; analysis trend and risk distribution; priority alerts; active investigations; recent analyst activity. Workspace activity, saved model evaluation, and the historical dataset are shown in separate, labelled sections. |
+| **Alert Management** | The alert queue (every analysis the model raised): search by alert/batch/case ID, priority (risk band), status, risk-score range, model-flagged toggle, four sort orders; multi-select bulk *Mark reviewed*, *Create case*, and *Export CSV*; a detail panel with score, recommendation, TreeSHAP factors, verdict, notes, and history. |
+| **Investigation Workspace** | Cases (`CS-…`) that group alerts: status (Open / Investigating / Escalated / Resolved), priority (Low–Critical), owner and assignee, notes, evidence attachments (PDF, PNG, JPG, CSV, TXT up to 5 MB, content-checked), a merged timeline, and per-transaction analyst verdicts kept separate from the model's prediction. A case cannot be resolved until every linked transaction has a verdict. |
+| **Transactions** | Filterable analysis history and batch runs, with CSV export. |
+| **Analyze Transaction** | Amount + V1–V28 input, held-out demo samples, risk gauge, model decision, recommended next step, and exact per-transaction TreeSHAP factors. |
+| **Batch Analysis** | CSV upload with column/value validation (invalid rows rejected with reasons, never imputed), chunked scoring, summaries, enriched CSV download; queued rows become alerts with their TreeSHAP factors. |
+| **Risk Analytics** | Saved held-out metrics with plain-language reading; workspace review status and analyst-feedback analytics. |
+| **Pattern Explorer** | The historical labelled dataset: amount distribution by class, fraud rate by amount band, any feature by class, standardized mean differences, correlation heatmap, row table (`DS-` source-row IDs) with "analyze this row", CSV export. Uses only real columns (V1–V28, Amount, Class). |
+| **Threshold Simulator** | What-if analysis on the real held-out scores: slider/exact value/presets, production vs proposed precision, recall, F1, TP/FP/TN/FN, flagged volume, confusion matrix, threshold curves, alert volume, and the PR trade-off. Scenarios can be saved, loaded, and deleted; **the production threshold is never changed**. |
+| **Explainability** | Global feature importance from the fitted model and individual TreeSHAP explanations (predictive influence, not causation). |
+| **Model Health** | Loading status, fingerprint, runtime-library check, held-out re-verification, saved metrics, confusion matrix, ROC and prediction distribution, evaluation history, workspace prediction volume/flag rate, an explicit list of what is not monitored, and an artifact inventory with SHA-256 hashes. |
+| **Audit Trail** | Sign-ins, analyses, alert and case actions, verdicts, notes, evidence, exports, scenario and settings changes — with time, user, action, record type and ID; filters by category, date, record, and scope; CSV export. No passwords or tokens are recorded. |
+| **Reports** | PDF risk summary and CSV exports: analysis history, alert review report, cases, audit trail, model performance summary, batch results. |
 | **Settings** | Profile, password change, session sign-out, landing-page and batch-queue preferences, theme guidance, data export, and clear-history with confirmation. |
 
 ## Architecture
@@ -48,8 +54,12 @@ OpenML 1597
 app.py               entry point: auth gate, navigation, shell
 services/            no Streamlit imports
   auth.py            Argon2id hashing, sessions, lockout, profile/preferences
-  db.py              SQLite connection + schema
-  repository.py      analyses, notes, feedback, review events, batches, audit
+  db.py              SQLite connection, schema, and versioned migrations (PRAGMA user_version)
+  repository.py      alerts (analyses), notes, feedback, review events, batches, scenarios, exports
+  cases.py           cases, case-alert links, notes, evidence attachments, timeline
+  audit.py           audit-trail queries and action labels
+  evaluation.py      threshold sweeps and confusion matrices on the saved held-out scores
+  dataset.py         historical dataset loading and pattern statistics
   inference.py       loads saved artifacts; scores via the unchanged pipeline; TreeSHAP
   batch.py           CSV parsing and validation
   analytics.py       evaluation view of test_metrics.json
@@ -58,7 +68,8 @@ ui/
   theme.py           design tokens, CSS, Plotly style (light + dark)
   components.py      page header, metric strip, badges, cards, formatters
   charts.py          Plotly figures
-  shell.py, nav.py   sidebar, top bar, sign-out dialog, page registry
+  shell.py, nav.py   sidebar, top bar, global ID search, sign-out dialog, page registry
+  alert_panel.py     shared alert detail and create-case dialog
   views/             one module per page
 ```
 
@@ -127,10 +138,14 @@ Open http://localhost:8501, choose **Create an account**, and sign in. On macOS/
 
 The repository includes the compact runtime model and report artifacts, so the app does not retrain at startup. To reproduce the model, run `python scripts/download_data.py` then `python scripts/train_model.py`.
 
+**Held-out scores and the Pattern Explorer.** The Threshold Simulator and Model Health curves read `reports/metrics/heldout_scores.csv.gz` (committed, 56,962 rows: source row, fraud probability, actual label). It was produced by `python scripts/build_heldout_scores.py`, which reproduces the original seed-42 split, scores the test rows with the unchanged `final_model.joblib`, and writes the file only if the confusion matrix matches `test_metrics.json` exactly (`[[56859, 4], [18, 81]]`). The Pattern Explorer additionally needs the raw dataset: run `python scripts/download_data.py` (≈150 MB, git-ignored); without it the page explains how to get it.
+
 ## Authentication, data, and privacy
 
 - **Prototype authentication.** Accounts live in a local SQLite database (`data/app/airm.sqlite3`, git-ignored). Passwords are hashed with Argon2id; session tokens are random, stored only as SHA-256 hashes, revoked on sign-out, and expire after 30 idle minutes or 12 hours. Five failed sign-ins lock an email for 15 minutes. Reloading the browser tab ends the session (Streamlit has no secure server-set cookie). A public deployment needs a managed identity provider (SSO/OIDC), HTTPS, MFA, and persistent secure cookies.
-- **What is stored:** application-generated IDs, timestamps, Amount, model outputs, review status, notes, verdicts, review history, and audit events (sign-ins, exports, history clears). **V1–V28 inputs and uploaded files are never stored.**
+- **What is stored:** application-generated IDs, timestamps, Amount, model outputs, review status, notes, verdicts, cases, case evidence files that an analyst explicitly attaches (stored in SQLite with their SHA-256), threshold scenarios, and audit events. **V1–V28 inputs and uploaded batch CSVs are never stored.**
+- **Access:** an analyst sees their own alerts and cases plus cases assigned to them (and those cases' linked alerts). Only an alert's owner can link it to a case; an alert belongs to at most one case.
+- **Schema migrations:** the database carries a schema version (`PRAGMA user_version`, now 2). Opening an older database adds the new tables and columns in place; nothing is dropped.
 - **Analyst feedback** is stored separately from model predictions, is not treated as ground truth, and is never used to retrain the model.
 - Set `AIRM_DB_PATH` to use a different database file.
 
@@ -140,18 +155,16 @@ The repository includes the compact runtime model and report artifacts, so the a
 pytest
 ```
 
-The suite covers the original ML contracts plus authentication (hashing, validation, lockout, sessions, password change), persistence and user isolation, the investigation workflow, batch CSV validation, score consistency with the original prediction path, exact metric display, TreeSHAP additivity, report generation, and an app-level check that every page renders and that signed-out users only see sign-in.
+The suite covers the original ML contracts plus cases (lifecycle, permissions, resolve-needs-verdicts, attachments, cascade deletes, migration from schema v1), the audit trail, the threshold sweep against scikit-learn, re-verification of the held-out scores, batch TreeSHAP equality with single-row explanations, authentication (hashing, validation, lockout, sessions, password change), persistence and user isolation, the investigation workflow, batch CSV validation, score consistency with the original prediction path, exact metric display, TreeSHAP additivity, report generation, and an app-level check that every page renders and that signed-out users only see sign-in.
 
 ### Latest verification (feature/premium-dashboard-redesign)
 
 | Check | Result |
 | --- | --- |
-| `pytest` (full suite) | **76 passed**: 17 original ML tests, 34 auth/repository/batch-validation tests, 12 inference-service/report tests (including model fingerprint and library-version checks), 13 app-level tests |
-| Import check (`python -c "import app"`) | Passes; the module now exits cleanly outside the Streamlit runtime |
-| Live server (`streamlit run app.py`) | `/_stcore/health` returns `ok` |
-| Browser walkthrough (Playwright, light and dark themes) | Sign-up on a fresh database, sign-in, all 10 pages, single and batch scoring, the investigation workflow (status, verdict, notes, history), PDF and CSV exports, profile update, password change (old password rejected afterwards), landing-page preference, clear-history confirmation, and sign-out |
-| Model artifacts | `models/`, `reports/`, `src/`, and `config/` are byte-identical to the original snapshot; model fingerprint `a3937118e023` (SHA-256 prefix of `final_model.joblib`) |
-| Clean virtual environment | Fresh `.venv` from `requirements.txt` (Streamlit 1.68, xgboost 2.1.4, scikit-learn 1.8.0): model loads, single and batch scoring match the global environment, all pages load |
+| `pytest` (full suite) | **107 passed** in both the global environment and the project `.venv` (also with `-W error::DeprecationWarning`): the 76 earlier tests plus cases/audit/migration, evaluation and simulator, batch explanations, every one of the 14 pages, focused alert/case views, and pages after verdicts exist |
+| Import and lint | `python -c "import app"` passes; `pyflakes` reports nothing |
+| Browser walkthrough (Playwright, light and dark) | Fresh database sign-up; single and batch scoring; all 14 pages without errors in both themes; alert found via global search → case created → priority and status changed → note and evidence attached → resolving refused until a verdict exists → verdict recorded → case resolved; threshold scenario saved; audit events present for every step |
+| Model artifacts | `models/` and the saved metrics are unchanged; fingerprint `a3937118e023`; the held-out scores reproduce the saved confusion matrix exactly |
 
 If `pytest` cannot create its temporary directory on Windows (a `PermissionError` under `%TEMP%\pytest-of-<user>`), point it at a writable folder: `pytest -p no:cacheprovider --basetemp=.\.pytest_tmp`.
 
@@ -195,6 +208,11 @@ The app uses repository-relative `pathlib` paths and contains no Windows-only ru
 - Model drift, security, privacy, fairness, latency, monitoring, and threshold governance need production validation.
 - Local prototype authentication (see above); sessions do not survive a browser reload.
 - Light/dark theme is switched from Streamlit's menu (⋮ → Settings), not from the app's own Settings page.
+- The model artifacts record no version number or training date; the SHA-256 fingerprint is the identifier.
+- Input drift and live accuracy are not monitored: V1–V28 are never stored and scored transactions have no ground-truth labels. Model Health says so explicitly.
+- Threshold Simulator figures come from the held-out test set already used for the final evaluation; picking a new production threshold should be re-done on validation data.
+- The Pattern Explorer requires the raw dataset download; the first load takes a few seconds.
+- Evidence files live inside the SQLite database (5 MB limit per file); there is no virus scanning.
 
 ## Future improvements
 
@@ -202,7 +220,7 @@ The app uses repository-relative `pathlib` paths and contains no Windows-only ru
 - Drift, data-quality, and live performance monitoring.
 - Governed cost-sensitive threshold selection by business segment.
 - Authorized merchant/customer context and human-review feedback loops.
-- Secure API serving, authentication, audit logs, and production observability.
+- Secure API serving, managed identity (SSO/MFA), and production observability.
 
 ## License
 
