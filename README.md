@@ -1,6 +1,6 @@
 # AI Risk Manager
 
-A production-style fraud-risk decision-support dashboard created for the Razorpay Buildathon. It analyzes credit-card transaction signals, estimates fraud probability, converts it to a transparent 0–100 risk score, and presents genuine held-out evaluation results in a premium Streamlit interface.
+A fraud-risk operations workspace created for the Razorpay Buildathon. Analysts sign in, score single transactions or CSV batches with a trained XGBoost pipeline, work a review queue with notes, statuses, and verdicts, and export reports. Every model metric shown comes from the saved held-out evaluation artifacts.
 
 > This is a portfolio and decision-support prototype—not a production banking authorization engine and not proof that any transaction is fraudulent.
 
@@ -12,14 +12,19 @@ A production-style fraud-risk decision-support dashboard created for the Razorpa
 
 ## Product tour
 
-- **Overview** — key held-out metrics, dataset facts, model snapshot, and decision pipeline.
-- **Transaction Risk Checker** — raw Amount and V1–V28 input, real held-out demo examples, probability, score, category, and recommendation.
-- **Risk Analytics** — fraud capture, false alerts, missed fraud, confusion-matrix outcomes, and exact risk bands.
-- **Explainability** — actual fitted-model feature importance with non-causal interpretation.
-- **Model Performance** — precision, recall, F1, PR-AUC, ROC-AUC, confusion matrix, PR curve, and ROC curve.
-- **About** — approach, limitations, technology, and future improvements.
-
-<!-- Add hosted application screenshots here after deployment. -->
+| Page | What it does |
+|---|---|
+| **Sign in / Create account** | Local accounts with Argon2id password hashing, validation, lockout after repeated failures, and server-side sessions. |
+| **Overview** | Workspace activity (your analyses, by period) kept separate from held-out model evaluation; activity, risk-distribution, score-histogram, performance, and outcome charts; recent analyses. |
+| **Transactions** | Filterable analysis history (ID, risk, status, source, date) and batch runs, with CSV export. |
+| **Analyze Transaction** | Amount + V1–V28 input, held-out demo samples, risk gauge, fraud probability vs. risk score, model decision, recommended next step, and exact per-transaction TreeSHAP factors. |
+| **Batch Analysis** | CSV upload with column/value validation (invalid rows rejected with reasons, never imputed), chunked scoring with progress, summaries, risk filter, enriched CSV download. |
+| **Investigation Center** | Review queue, case file, status (Pending / Escalated / Reviewed / Closed), notes, analyst verdict, and full case history. |
+| **Risk Analytics** | Precision, recall, F1, PR-AUC, ROC-AUC, confusion matrix and TP/FP/TN/FN with plain-language reading; workspace review status and analyst-feedback analytics. |
+| **Explainability** | Global feature importance from the fitted model and individual TreeSHAP explanations; importance is described as predictive influence, not causation. |
+| **Model Performance** | Held-out metrics, PR and ROC curves, confusion matrix, threshold, model/dataset/split information, and validation-stage model comparison. |
+| **Reports** | PDF risk summary and CSV exports: analysis history, investigation report, model performance summary, batch results. |
+| **Settings** | Profile, password change, session sign-out, landing-page and batch-queue preferences, theme guidance, data export, and clear-history with confirmation. |
 
 ## Architecture
 
@@ -34,8 +39,30 @@ OpenML 1597
   → validation-only F1 threshold selection
   → one final held-out test evaluation
   → saved pipeline, metrics, figures, importance, and demo samples
-  → Streamlit dashboard
+  → Streamlit application (services/ + ui/)
 ```
+
+### Application layers
+
+```text
+app.py               entry point: auth gate, navigation, shell
+services/            no Streamlit imports
+  auth.py            Argon2id hashing, sessions, lockout, profile/preferences
+  db.py              SQLite connection + schema
+  repository.py      analyses, notes, feedback, review events, batches, audit
+  inference.py       loads saved artifacts; scores via the unchanged pipeline; TreeSHAP
+  batch.py           CSV parsing and validation
+  analytics.py       evaluation view of test_metrics.json
+  reports.py         CSV + PDF builders (matplotlib)
+ui/
+  theme.py           design tokens, CSS, Plotly style (light + dark)
+  components.py      page header, metric strip, badges, cards, formatters
+  charts.py          Plotly figures
+  shell.py, nav.py   sidebar, top bar, sign-out dialog, page registry
+  views/             one module per page
+```
+
+Prediction still flows through `model.predict_proba(raw_dataframe)` and `src/risk_engine.probability_to_risk`; the UI does not alter features, preprocessing, threshold, or the model.
 
 The test labels are not used for model or threshold selection. Identical feature rows are grouped so they cannot cross split boundaries. The saved model owns feature engineering and preprocessing, so `model.predict_proba(raw_dataframe)` is the deployment contract.
 
@@ -90,15 +117,40 @@ cd ai-risk-manager
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python scripts\download_data.py
-python scripts\train_model.py
 pytest
 streamlit run app.py
 ```
 
-On macOS/Linux, activate with `source .venv/bin/activate` and use forward slashes in script paths.
+Open http://localhost:8501, choose **Create an account**, and sign in. On macOS/Linux, activate with `source .venv/bin/activate`.
 
-The repository includes the compact runtime model and report artifacts used by the hosted demo, so deployment does not retrain at startup. Downloading and retraining is needed only to reproduce or update them.
+The repository includes the compact runtime model and report artifacts, so the app does not retrain at startup. To reproduce the model, run `python scripts/download_data.py` then `python scripts/train_model.py`.
+
+## Authentication, data, and privacy
+
+- **Prototype authentication.** Accounts live in a local SQLite database (`data/app/airm.sqlite3`, git-ignored). Passwords are hashed with Argon2id; session tokens are random, stored only as SHA-256 hashes, revoked on sign-out, and expire after 30 idle minutes or 12 hours. Five failed sign-ins lock an email for 15 minutes. Reloading the browser tab ends the session (Streamlit has no secure server-set cookie). A public deployment needs a managed identity provider (SSO/OIDC), HTTPS, MFA, and persistent secure cookies.
+- **What is stored:** application-generated IDs, timestamps, Amount, model outputs, review status, notes, verdicts, review history, and audit events (sign-ins, exports, history clears). **V1–V28 inputs and uploaded files are never stored.**
+- **Analyst feedback** is stored separately from model predictions, is not treated as ground truth, and is never used to retrain the model.
+- Set `AIRM_DB_PATH` to use a different database file.
+
+## Testing
+
+```powershell
+pytest
+```
+
+The suite covers the original ML contracts plus authentication (hashing, validation, lockout, sessions, password change), persistence and user isolation, the investigation workflow, batch CSV validation, score consistency with the original prediction path, exact metric display, TreeSHAP additivity, report generation, and an app-level check that every page renders and that signed-out users only see sign-in.
+
+### Latest verification (feature/premium-dashboard-redesign)
+
+| Check | Result |
+| --- | --- |
+| `pytest` (full suite) | **72 passed**: 17 original ML tests, 34 auth/repository/batch-validation tests, 8 inference-service/report tests, 13 app-level tests |
+| Import check (`python -c "import app"`) | Passes; the module now exits cleanly outside the Streamlit runtime |
+| Live server (`streamlit run app.py`) | `/_stcore/health` returns `ok` |
+| Browser walkthrough (Playwright, light and dark themes) | Sign-up on a fresh database, sign-in, all 10 pages, single and batch scoring, the investigation workflow (status, verdict, notes, history), PDF and CSV exports, profile update, password change (old password rejected afterwards), landing-page preference, clear-history confirmation, and sign-out |
+| Model artifacts | `models/`, `reports/`, `src/`, and `config/` are unchanged; the app reports the fingerprint of the loaded model file |
+
+If `pytest` cannot create its temporary directory on Windows (a `PermissionError` under `%TEMP%\pytest-of-<user>`), point it at a writable folder: `pytest -p no:cacheprovider --basetemp=.\.pytest_tmp`.
 
 ## Streamlit Community Cloud deployment
 
@@ -109,24 +161,25 @@ The repository includes the compact runtime model and report artifacts used by t
    - Main file path: `app.py`
 3. Deploy. No API key or secret is required.
 
+Streamlit Community Cloud storage is ephemeral: the SQLite database (accounts and analyses) resets when the app restarts. Use it for demos only.
+
 The app uses repository-relative `pathlib` paths and contains no Windows-only runtime paths.
 
 ## Repository structure
 
 ```text
-├── app.py                    # Streamlit entrypoint
-├── .streamlit/config.toml    # cloud-safe dark theme
+├── app.py                    # Streamlit entry point (auth gate + navigation)
+├── .streamlit/config.toml    # light and dark themes, upload limit
 ├── config/config.yaml        # data, model, split, and risk settings
-├── data/                     # reproducible local dataset area
+├── data/                     # reproducible dataset area; data/app/ holds the local database
+├── legacy/                   # previous single-file dashboard, kept for reference
 ├── models/                   # deployable fitted pipeline and metadata
-├── reports/
-│   ├── figures/              # held-out and validation plots
-│   └── metrics/              # genuine JSON results
-├── scripts/
-│   ├── download_data.py
-│   └── train_model.py
+├── reports/                  # genuine metrics JSON and evaluation figures
+├── scripts/                  # data download and training
+├── services/                 # auth, database, inference, batch, reports
 ├── src/                      # validation, features, training, evaluation, inference
-├── tests/                    # focused automated contract tests
+├── tests/                    # ML contract tests + application tests
+├── ui/                       # design system, shell, and page views
 └── requirements.txt
 ```
 
@@ -137,6 +190,8 @@ The app uses repository-relative `pathlib` paths and contains no Windows-only ru
 - No merchant, account, customer, device, or geographic context.
 - False positives and false negatives remain possible.
 - Model drift, security, privacy, fairness, latency, monitoring, and threshold governance need production validation.
+- Local prototype authentication (see above); sessions do not survive a browser reload.
+- Light/dark theme is switched from Streamlit's menu (⋮ → Settings), not from the app's own Settings page.
 
 ## Future improvements
 

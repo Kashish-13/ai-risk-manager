@@ -1,0 +1,172 @@
+"""Batch CSV scoring through the saved pipeline."""
+from __future__ import annotations
+
+import hashlib
+
+import pandas as pd
+import streamlit as st
+
+from services import repository as repo
+from services.batch import BatchFileError, read_csv_bytes, validate_batch
+from services.inference import score_frame
+from services.reports import to_csv_bytes
+from services.settings import BATCH_CHUNK_ROWS, BATCH_MAX_ROWS, RISK_CATEGORIES
+from ui import charts
+from ui.components import table_height, Metric, card, card_title, empty_state, metric_strip, note, page_header, section
+from ui.nav import go
+from ui.state import bundle, user
+
+
+def _template_bytes(columns: list[str]) -> bytes:
+    return (",".join(columns) + "\n").encode("utf-8")
+
+
+def _sample_bytes(model) -> bytes:
+    rows = [model.demos[key]["features"] for key in ("low_risk", "high_risk")]
+    return to_csv_bytes(pd.DataFrame(rows)[model.raw_columns])
+
+
+def _upload_card(model) -> tuple[bytes, str] | None:
+    with card("bt-upload"):
+        card_title("Upload transactions", f"CSV with columns Amount and V1–V28 · up to {BATCH_MAX_ROWS:,} rows · 50 MB")
+        upload = st.file_uploader("CSV file", type=["csv"], label_visibility="collapsed", key="bt_file")
+        t1, t2, _ = st.columns([1, 1.25, 2])
+        t1.download_button("CSV template", data=_template_bytes(model.raw_columns), file_name="batch_template.csv",
+                           mime="text/csv", icon=":material/download:", width="stretch")
+        t2.download_button("Sample file (2 rows)", data=_sample_bytes(model), file_name="batch_sample_heldout.csv",
+                           mime="text/csv", icon=":material/download:", width="stretch",
+                           help="Two real held-out test rows saved after evaluation (labels removed). For trying the workflow only.")
+        st.caption("Extra columns (for example Time or Class) are ignored. Rows with missing, non-numeric, infinite, or negative-Amount "
+                   "values are rejected and listed; nothing is filled in.")
+    if upload is None:
+        return None
+    return upload.getvalue(), upload.name
+
+
+def _score(model, data: bytes, filename: str) -> None:
+    try:
+        validation = validate_batch(read_csv_bytes(data, BATCH_MAX_ROWS), model.raw_columns)
+    except BatchFileError as exc:
+        st.session_state["bt_result"] = {"error": str(exc), "filename": filename}
+        return
+    valid = validation.valid
+    parts = []
+    if len(valid):
+        progress = st.progress(0.0, text="Scoring transactions…")
+        for start in range(0, len(valid), BATCH_CHUNK_ROWS):
+            chunk = valid.iloc[start:start + BATCH_CHUNK_ROWS]
+            parts.append(score_frame(model, chunk))
+            done = min(start + BATCH_CHUNK_ROWS, len(valid))
+            progress.progress(done / len(valid), text=f"Scored {done:,} of {len(valid):,} transactions")
+        progress.empty()
+    scored = pd.concat(parts) if parts else pd.DataFrame(columns=["probability", "risk_score", "risk_category", "flagged"])
+    batch_id = queued = None
+    if len(scored):
+        stored = scored.assign(amount=valid["Amount"])
+        batch_id, queued = repo.save_batch(user().id, filename, stored, validation.rows_received, len(validation.rejected),
+                                           user().pref_queue_batch_high, threshold=model.threshold,
+                                           model_name=model.model_name, fingerprint=model.fingerprint)
+    enriched = valid.copy()
+    enriched.insert(0, "row", enriched.index)
+    enriched = enriched.join(scored.assign(model_decision=scored["flagged"].map({True: "Flagged", False: "Below threshold"}))
+                             .drop(columns=["flagged"]) if len(scored) else scored)
+    st.session_state["bt_result"] = {
+        "filename": filename, "batch_id": batch_id, "queued": queued, "validation": validation, "enriched": enriched,
+        "scored": scored, "queue_enabled": user().pref_queue_batch_high,
+    }
+
+
+def _results(model) -> None:
+    result = st.session_state.get("bt_result")
+    if not result:
+        return
+    if "error" in result:
+        st.error(f"{result['filename']}: {result['error']}", icon=":material/error:")
+        return
+    validation, enriched, scored = result["validation"], result["enriched"], result["scored"]
+    section("Results", f"{result['filename']}" + (f" · {result['batch_id']}" if result["batch_id"] else ""))
+    flagged = int(scored["flagged"].sum()) if len(scored) else 0
+    counts = scored["risk_category"].value_counts() if len(scored) else pd.Series(dtype=int)
+    metric_strip([
+        Metric("Rows received", f"{validation.rows_received:,}", f"{len(validation.ignored_columns)} extra column(s) ignored"),
+        Metric("Scored", f"{len(scored):,}", f"{len(validation.rejected):,} rejected"),
+        Metric("Flagged by model", f"{flagged:,}", f"Probability ≥ {model.threshold:.4f}"),
+        Metric("High risk", f"{int(counts.get('HIGH', 0)):,}", "Score 60–79.99"),
+        Metric("Critical risk", f"{int(counts.get('CRITICAL', 0)):,}", "Score 80–100"),
+    ])
+    if result["batch_id"]:
+        if result["queue_enabled"]:
+            st.success(f"Saved as {result['batch_id']}. {result['queued']:,} flagged or high-risk row(s) added to the review queue.",
+                       icon=":material/check_circle:")
+        else:
+            st.success(f"Saved as {result['batch_id']}. Auto-queueing is off in Settings, so no rows were added to the review queue.",
+                       icon=":material/check_circle:")
+    if not validation.rejected.empty:
+        with st.expander(f"{len(validation.rejected):,} rejected row(s) — not scored"):
+            st.dataframe(validation.rejected.rename(columns={"row": "Data row", "reason": "Reason"}), hide_index=True,
+                         height=table_height(len(validation.rejected), 360))
+    if scored.empty:
+        st.warning("No valid rows to score. Fix the rejected rows and upload again.")
+        return
+
+    left, right = st.columns([1, 1.4], gap="medium")
+    with left, card("bt-dist"):
+        card_title("Risk distribution", f"{len(scored):,} scored rows")
+        charts.show(charts.risk_distribution(counts.to_dict(), height=250), key="bt_dist")
+    with right, card("bt-hist"):
+        card_title("Risk score distribution", "5-point bins")
+        charts.show(charts.score_histogram(scored["risk_score"], model.threshold_score, height=250), key="bt_hist")
+
+    with card("bt-table"):
+        head, dl = st.columns([3, 1], vertical_alignment="center")
+        with head:
+            card_title("Scored transactions", "Filter by risk to focus on what needs review")
+        dl.download_button("Download enriched CSV", data=to_csv_bytes(enriched), file_name=f"{result['batch_id'] or 'batch'}_scored.csv",
+                           mime="text/csv", icon=":material/download:", width="stretch", type="primary",
+                           on_click=repo.log_export, args=(user().id, f"batch_enriched {result['batch_id']}"))
+        pick = st.pills("Risk filter", list(RISK_CATEGORIES), selection_mode="multi", default=["HIGH", "CRITICAL"], key="bt_filter",
+                        label_visibility="collapsed")
+        shown = enriched[enriched["risk_category"].isin(pick or RISK_CATEGORIES)].sort_values("risk_score", ascending=False)
+        st.caption(f"Showing {len(shown):,} of {len(enriched):,} rows, highest risk first" + (" (first 1,000)" if len(shown) > 1000 else ""))
+        if shown.empty:
+            empty_state("check_circle", "No rows in the selected risk bands", "Choose other bands above to see more rows.")
+        else:
+            st.dataframe(shown.head(1000)[["row", "Amount", "probability", "risk_score", "risk_category", "model_decision"]], hide_index=True,
+                         column_config={
+                             "row": st.column_config.NumberColumn("Data row", format="%d"),
+                             "Amount": st.column_config.NumberColumn("Amount", format="%.2f"),
+                             "probability": st.column_config.NumberColumn("Fraud probability", format="%.6f"),
+                             "risk_score": st.column_config.ProgressColumn("Risk score", min_value=0, max_value=100, format="%.1f"),
+                             "risk_category": "Risk", "model_decision": "Model decision"},
+                         height=table_height(len(shown.head(1000)), 460))
+        if result["queued"]:
+            if st.button("Review queued rows in Investigation Center", icon=":material/policy:"):
+                go("investigation", inv_search=result["batch_id"], inv_statuses=[], inv_categories=[], inv_selected=None)
+
+
+def render() -> None:
+    model = bundle()
+    page_header("Batch Analysis", "Score a CSV of transactions with the production model and download enriched results.")
+    upload = _upload_card(model)
+    if upload is None:
+        st.session_state.pop("bt_result", None)
+        st.session_state.pop("bt_hash", None)
+        with card("bt-empty"):
+            empty_state("upload_file", "Upload a CSV to begin",
+                        "Required columns: Amount, V1–V28. The file is validated before anything is scored.")
+        note("Only Amount and model outputs are stored for each batch. V1–V28 inputs stay in memory for this session and are "
+             "included in the enriched CSV you download.", "Data retention.")
+        return
+    data, filename = upload
+    digest = hashlib.sha256(data).hexdigest()
+    if st.session_state.get("bt_hash") != digest:
+        st.session_state.pop("bt_result", None)
+        with card("bt-ready"):
+            info, action = st.columns([3, 1], vertical_alignment="center")
+            info.markdown(f"**{filename}** · {len(data) / 1024:,.1f} KB ready for validation and scoring.")
+            if action.button("Validate and score", type="primary", icon=":material/play_arrow:", width="stretch"):
+                with st.spinner("Validating file…"):
+                    _score(model, data, filename)
+                st.session_state["bt_hash"] = digest
+                st.rerun()
+    _results(model)
