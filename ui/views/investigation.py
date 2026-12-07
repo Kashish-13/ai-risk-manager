@@ -10,8 +10,8 @@ from services import cases as cs
 from services import repository as repo
 from services.settings import ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, CASE_PRIORITIES, CASE_STATUSES
 from ui.alert_panel import alert_facts, analyst_options, create_case_dialog, factors, verdict_control
-from ui.components import (card, card_title, empty_state, event_text, html, kpi_tile, local_time, note, page_header, risk_badge, status_badge,
-                           table_height, timeline)
+from ui.components import (card_title, empty_state, event_text, html, kpi_strip, kpi_tile, local_time, note, page_header, panel, risk_badge,
+                           status_badge, table_height, timeline, tone_table)
 from ui.nav import open_alerts
 from ui.state import user
 from ui.theme import palette
@@ -34,7 +34,7 @@ def _kpis(me_id: int) -> None:
              ("escalated", "Escalated", counts["Escalated"], "Needs senior review", p["risk"]["CRITICAL"], dict(cs_statuses=["Escalated"])),
              ("resolved", "Resolved", counts["Resolved"], "Closed with verdicts", p["risk"]["LOW"], dict(cs_statuses=["Resolved"])),
              ("mine", "Assigned to me", counts["Assigned to me"], "Unresolved, assigned to you", None, dict(cs_statuses=[], cs_assignee="Assigned to me"))]
-    for column, (key, label, value, note_text, color, state) in zip(st.columns(len(tiles)), tiles):
+    for column, (key, label, value, note_text, color, state) in zip(kpi_strip("cs", len(tiles)), tiles):
         with column:
             if kpi_tile(f"cs-{key}", label, f"{value:,}", note_text, action="Show", color=color):
                 _apply(**state)
@@ -44,35 +44,34 @@ def _kpis(me_id: int) -> None:
 def _case_list(me_id: int) -> str | None:
     for key, value in DEFAULTS.items():
         st.session_state.setdefault(key, value)
-    with card("cs-list"):
-        a, b = st.columns(2)
-        search = a.text_input("Search", placeholder="Case ID, title, or alert ID", key="cs_search")
-        assignee = b.selectbox("Assignee", list(ASSIGNEE_FILTERS), key="cs_assignee")
-        c, d = st.columns(2)
-        statuses = c.multiselect("Status", CASE_STATUSES, key="cs_statuses", placeholder="All statuses")
-        priorities = d.multiselect("Priority", CASE_PRIORITIES, key="cs_priorities", placeholder="All priorities")
-        frame = cs.list_cases(me_id, statuses=statuses or None, priorities=priorities or None, assignee=ASSIGNEE_FILTERS[assignee],
-                              search=search or None)
-        focus = st.session_state.get("cs_focus")
-        card_title("Cases", f"{len(frame):,} case(s) · select one to open it")
-        if frame.empty:
-            empty_state("folder_off", "No cases match", "Create a case from an alert in Alert Management, or with New case above.")
-            return focus
-        view = frame.assign(Verdicts=frame["verdict_count"].astype(str) + "/" + frame["alert_count"].astype(str),
-                            Assignee=frame["assignee_name"].fillna("Unassigned"),
-                            Updated=frame["updated_at"].map(lambda v: local_time(v, "%d %b, %H:%M")))
-        view = view.rename(columns={"id": "Case ID", "title": "Title", "status": "Status", "priority": "Priority"})
-        view = view[["Case ID", "Title", "Priority", "Status", "Assignee", "Verdicts", "Updated"]]
-        event = st.dataframe(view, hide_index=True, on_select="rerun", selection_mode="single-row", height=table_height(len(view), 520),
-                             key=f"cs_table_{hash(tuple(frame['id']))}",
-                             column_config={"Case ID": st.column_config.TextColumn(width=108), "Title": st.column_config.TextColumn(width="medium"),
-                                            "Verdicts": st.column_config.TextColumn(help="Linked transactions with an analyst verdict")})
-        if event.selection.rows:
-            focus = view.iloc[event.selection.rows[0]]["Case ID"]
-        elif focus is None:
-            focus = view.iloc[0]["Case ID"]
-        st.session_state["cs_focus"] = focus
+    search_col, filter_col = st.columns([2.1, 1.3], vertical_alignment="bottom", gap="small")
+    search = search_col.text_input("Search cases", placeholder="Case, title, or alert ID", key="cs_search", label_visibility="collapsed")
+    active = len(st.session_state["cs_statuses"]) + len(st.session_state["cs_priorities"]) + (st.session_state["cs_assignee"] != "All cases")
+    with filter_col.popover(f"Filters · {active}" if active else "Filters", icon=":material/tune:", width="stretch"):
+        statuses = st.multiselect("Status", CASE_STATUSES, key="cs_statuses", placeholder="All statuses")
+        priorities = st.multiselect("Priority", CASE_PRIORITIES, key="cs_priorities", placeholder="All priorities")
+        assignee = st.selectbox("Assignee", list(ASSIGNEE_FILTERS), key="cs_assignee")
+        st.button("Reset filters", type="tertiary", icon=":material/filter_alt_off:", on_click=_apply, key="cs-reset")
+    frame = cs.list_cases(me_id, statuses=statuses or None, priorities=priorities or None, assignee=ASSIGNEE_FILTERS[assignee],
+                          search=search or None)
+    focus = st.session_state.get("cs_focus")
+    html(f'<div class="airm-caption" style="margin:2px 0 6px">{len(frame):,} case{"s" if len(frame) != 1 else ""}'
+         f'{" · filtered" if active or search else ""}</div>')
+    if frame.empty:
+        empty_state("folder_off", "No cases match", "Create a case from an alert, or with New case.")
         return focus
+    # Fixed-width fields first; the title takes what is left and is fully visible in the case header.
+    view = frame.rename(columns={"id": "Case", "title": "Title", "status": "Status", "priority": "Priority"})[["Case", "Priority", "Status", "Title"]]
+    event = st.dataframe(tone_table(view, risk=("Priority",), status=("Status",)), hide_index=True, on_select="rerun", selection_mode="single-row",
+                         height=table_height(len(view), 620), key=f"cs_table_{hash(tuple(frame['id']))}",
+                         column_config={"Case": st.column_config.TextColumn(width=108), "Priority": st.column_config.TextColumn(width=64),
+                                        "Status": st.column_config.TextColumn(width=96), "Title": st.column_config.TextColumn(width=160)})
+    if event.selection.rows:
+        focus = view.iloc[event.selection.rows[0]]["Case"]
+    elif focus is None:
+        focus = view.iloc[0]["Case"]
+    st.session_state["cs_focus"] = focus
+    return focus
 
 
 def _update(me_id: int, case_id: str, field: str, key: str, current) -> None:
@@ -90,22 +89,50 @@ def _update(me_id: int, case_id: str, field: str, key: str, current) -> None:
         st.session_state["cs_error"] = str(exc)
 
 
-def _controls(me_id: int, case: dict) -> None:
+def _set_status(me_id: int, case_id: str, status: str) -> None:
+    try:
+        cs.update_case(me_id, case_id, status=status)
+        st.toast(f"{case_id} is now {status}.", icon=":material/check_circle:")
+    except cs.CaseError as exc:
+        st.session_state["cs_error"] = str(exc)
+
+
+def _actions(me_id: int, case: dict) -> None:
+    """Right rail: status, priority, assignee, verdict progress, and resolution."""
     case_id = case["id"]
-    a, b, c = st.columns(3)
-    for column, field, label, options, current, fmt in (
-            (a, "status", "Case status", list(CASE_STATUSES), case["status"], str),
-            (b, "priority", "Case priority", list(CASE_PRIORITIES), case["priority"], str)):
+    card_title("Case actions")
+    for field, label, options, current in (("status", "Case status", list(CASE_STATUSES), case["status"]),
+                                           ("priority", "Case priority", list(CASE_PRIORITIES), case["priority"])):
         key = f"cs_{field}_{case_id}"
         st.session_state[key] = current  # the database is the source of truth; callbacks write before the rerun
-        column.selectbox(label, options, key=key, on_change=_update, args=(me_id, case_id, field, key, current), format_func=fmt)
+        st.selectbox(label, options, key=key, on_change=_update, args=(me_id, case_id, field, key, current), format_func=str)
     order, labels = analyst_options(me_id)
     if case["assignee_id"] is not None and case["assignee_id"] not in order:
         order.append(case["assignee_id"])
         labels[case["assignee_id"]] = case["assignee_name"] or "Unknown analyst"
     key = f"cs_assignee_{case_id}"
     st.session_state[key] = case["assignee_id"]
-    c.selectbox("Case assignee", order, format_func=labels.get, key=key, on_change=_update, args=(me_id, case_id, "assignee", key, case["assignee_id"]))
+    st.selectbox("Case assignee", order, format_func=labels.get, key=key, on_change=_update, args=(me_id, case_id, "assignee", key, case["assignee_id"]))
+
+    total, done = int(case["alert_count"]), int(case["verdict_count"])
+    share = done / total if total else 0
+    html(f'<div style="margin-top:6px;font-size:12.5px;color:var(--text-2)">Verdicts <b style="color:var(--text)">{done} of {total}</b>'
+         f'<span style="float:right;color:var(--text-3)">{share:.0%}</span></div><div class="airm-progress"><div style="width:{share * 100:.0f}%"></div></div>')
+    resolved = case["status"] == "Resolved"
+    if resolved:
+        st.button("Reopen case", icon=":material/undo:", width="stretch", key=f"cs-reopen-{case_id}",
+                  on_click=_set_status, args=(me_id, case_id, "Investigating"))
+    else:
+        missing = case["missing_verdicts"]
+        st.button("Resolve case", type="primary", icon=":material/task_alt:", width="stretch", key=f"cs-resolve-{case_id}",
+                  disabled=bool(missing) or not total, on_click=_set_status, args=(me_id, case_id, "Resolved"),
+                  help="Every linked transaction needs an analyst verdict before the case can be resolved." if missing or not total else
+                       "Close the case; verdicts stay on each transaction.")
+        if case["status"] != "Escalated":
+            st.button("Escalate", icon=":material/priority_high:", width="stretch", key=f"cs-escalate-{case_id}",
+                      on_click=_set_status, args=(me_id, case_id, "Escalated"), help="Flag for senior review")
+        if missing:
+            html(f'<div class="airm-caption">Needs a verdict: {escape(", ".join(missing[:4]))}{" …" if len(missing) > 4 else ""}</div>')
     if error := st.session_state.pop("cs_error", None):
         st.error(error, icon=":material/error:")
 
@@ -194,28 +221,21 @@ def _timeline(me_id: int, case_id: str) -> None:
                local_time(e.created_at), e.author or "") for e in events.itertuples()])
 
 
-def _case_file(me_id: int, case_id: str) -> None:
-    try:
-        case = cs.get_case(me_id, case_id)
-    except repo.RecordNotFound:
-        empty_state("search_off", f"{case_id} was not found", "It may have been deleted, or it is not assigned to you.")
-        return
-    html(f'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mono" style="font-size:13px;color:var(--text-3)">'
+def _case_header(case: dict) -> None:
+    html(f'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mono" style="font-size:12.5px;color:var(--text-3)">'
          f'{escape(case["id"])}</span>{status_badge(case["status"])}{status_badge(case["priority"], "Priority")}</div>'
-         f'<div style="font-size:19px;font-weight:650;margin:4px 0 0;color:var(--text)">{escape(case["title"])}</div>'
+         f'<div style="font-size:19px;font-weight:650;margin:6px 0 0;color:var(--text);letter-spacing:-.012em">{escape(case["title"])}</div>'
          f'<div class="airm-meta"><span>Owner <b>{escape(case["owner_name"])}</b></span>'
          f'<span>Assignee <b>{escape(case["assignee_name"] or "Unassigned")}</b></span>'
          f'<span>Opened <b>{local_time(case["created_at"])}</b></span><span>Updated <b>{local_time(case["updated_at"])}</b></span>'
          + (f'<span>Resolved <b>{local_time(case["resolved_at"])}</b></span>' if case["resolved_at"] else "") + '</div>')
     if case["description"]:
-        html(f'<div style="font-size:13.5px;color:var(--text-2);margin:6px 0 4px;white-space:pre-wrap">{escape(case["description"])}</div>')
-    _controls(me_id, case)
-    total, done = int(case["alert_count"]), int(case["verdict_count"])
-    share = done / total if total else 0
-    html(f'<div style="font-size:12.5px;color:var(--text-2);margin-top:4px">Verdicts recorded for <b>{done} of {total}</b> linked transaction(s)'
-         f'{" — every transaction needs a verdict before the case can be resolved" if case["missing_verdicts"] else ""}</div>'
-         f'<div class="airm-progress"><div style="width:{share * 100:.0f}%"></div></div>')
-    tx, notes_tab, evidence, history = st.tabs([f"Transactions ({total})", f"Notes ({case['note_count']})",
+        html(f'<div style="font-size:13.5px;color:var(--text-2);margin:8px 0 2px;white-space:pre-wrap;line-height:1.55">{escape(case["description"])}</div>')
+
+
+def _case_body(me_id: int, case: dict) -> None:
+    case_id = case["id"]
+    tx, notes_tab, evidence, history = st.tabs([f"Transactions ({int(case['alert_count'])})", f"Notes ({case['note_count']})",
                                                  f"Evidence ({case['attachment_count']})", "Timeline"])
     with tx:
         _transactions(me_id, case)
@@ -229,20 +249,29 @@ def _case_file(me_id: int, case_id: str) -> None:
 
 def render() -> None:
     me = user()
-    head, action = st.columns([5, 1], vertical_alignment="bottom")
-    with head:
-        page_header("Investigation Workspace", "Work cases end to end: assign, prioritise, gather evidence, and record verdicts.")
-    if action.button("New case", type="primary", icon=":material/create_new_folder:", width="stretch"):
+    (new_col,) = page_header("Investigation Workspace", "Work cases end to end: prioritise, assign, gather evidence, record verdicts, and resolve.",
+                             actions=[1.2])
+    if new_col.button("New case", type="primary", icon=":material/add:", width="stretch"):
         create_case_dialog(me.id, [])
     _kpis(me.id)
-    st.space("small")
-    left, right = st.columns([1, 1.35], gap="medium")
+    left, center, right = st.columns([1.55, 1.7, 0.9], gap="medium")
     with left:
         focus = _case_list(me.id)
-    with right, card("cs-file"):
-        if focus:
-            _case_file(me.id, focus)
-        else:
-            empty_state("folder_managed", "No case selected", "Select a case from the list, or create one from an alert.")
+    case = None
+    if focus:
+        try:
+            case = cs.get_case(me.id, focus)
+        except repo.RecordNotFound:
+            case = None
+    if case is None:
+        with center:
+            empty_state("folder_managed", f"{focus} was not found" if focus else "No case selected",
+                        "It may have been deleted, or it is not assigned to you." if focus else "Select a case from the list, or create one from an alert.")
+        return
+    with center:
+        _case_header(case)
+        _case_body(me.id, case)
+    with right, panel("cs-actions"):
+        _actions(me.id, case)
     note("Cases organise analyst work on transactions scored in this application. Verdicts are analyst judgements stored separately from "
          "model predictions; they are not verified ground truth and never retrain the model.", "Scope.")

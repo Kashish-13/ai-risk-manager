@@ -148,7 +148,7 @@ def alert_detail(me_id: int, analysis_id: str, key_prefix: str = "al") -> None:
     alert_header(record)
     alert_facts(record)
     recommendation(record["risk_category"])
-    a, b, c = st.columns(3)
+    a, b, c = st.columns([1.25, 1.2, 0.95], gap="small")
     status = record["review_status"]
     if a.button("Mark reviewed", icon=":material/task_alt:", width="stretch", key=f"{key_prefix}-rev-{analysis_id}",
                 disabled=status in ("Reviewed", "Escalated"), help="Reviewed: checked, no case needed."):
