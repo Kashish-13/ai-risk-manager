@@ -13,14 +13,19 @@ class NavItem:
     title: str
     icon: str  # Material Symbols name
     group: str
+    short: str = ""  # sidebar label when the title is too long for the navigation column
+
+    @property
+    def label(self) -> str:
+        return self.short or self.title
 
 
 # Keys are stable identifiers (stored as landing-page preferences); titles are what users see.
 NAV_ITEMS = [
     NavItem("overview", "Command Center", "space_dashboard", "Workspace"),
     NavItem("alerts", "Alert Management", "notifications_active", "Workspace"),
-    NavItem("investigation", "Investigation Workspace", "folder_managed", "Workspace"),
-    NavItem("transactions", "Transactions", "receipt_long", "Workspace"),
+    NavItem("transactions", "Transaction Explorer", "receipt_long", "Workspace"),
+    NavItem("investigation", "Investigation Workspace", "folder_managed", "Workspace", "Investigations"),
     NavItem("analyze", "Analyze Transaction", "query_stats", "Workspace"),
     NavItem("batch", "Batch Analysis", "upload_file", "Workspace"),
     NavItem("analytics", "Risk Analytics", "monitoring", "Intelligence"),

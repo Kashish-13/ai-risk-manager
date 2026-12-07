@@ -23,8 +23,18 @@ def html(markup: str) -> None:
     st.markdown(markup, unsafe_allow_html=True)
 
 
-def page_header(title: str, subtitle: str) -> None:
-    html(f'<div class="airm-page-head"><h1>{escape(title)}</h1><p>{escape(subtitle)}</p></div>')
+def page_header(title: str, subtitle: str, *, actions: list[float] | None = None, eyebrow: str | None = None):
+    """Page title block. With `actions` (relative widths), returns columns aligned to the right of the title for page-level actions."""
+    head = (f'<div class="airm-page-head">{f"<div class=eyebrow>{escape(eyebrow)}</div>" if eyebrow else ""}'
+            f'<h1>{escape(title)}</h1><p>{escape(subtitle)}</p></div>')
+    if not actions:
+        html(head)
+        return []
+    lead = max(3.2, 8.0 - sum(actions))  # actions take up to roughly half the width; the title keeps the rest
+    columns = st.columns([lead, *actions], vertical_alignment="bottom", gap="small")
+    with columns[0]:
+        html(head)
+    return columns[1:]
 
 
 def section(title: str, scope: str | None = None, model_scope: bool = False) -> None:
@@ -33,7 +43,19 @@ def section(title: str, scope: str | None = None, model_scope: bool = False) -> 
 
 
 def card(key: str):
+    """A ruled section: hairline on top, no box. Use for charts, tables, and lists on the page canvas."""
     return st.container(key=f"card-{key}")
+
+
+def panel(key: str):
+    """A bordered panel. Reserve for drawers, action rails, forms, and other content that must read as one object."""
+    return st.container(key=f"panel-{key}")
+
+
+def kpi_strip(key: str, count: int) -> list:
+    """Columns for a single ruled metric strip with vertical separators (use with kpi_tile)."""
+    with st.container(key=f"kpistrip-{key}"):
+        return st.columns(count, gap=None)
 
 
 def card_title(title: str, subtitle: str = "") -> None:
@@ -75,17 +97,37 @@ def status_badge(status: str, prefix: str = "") -> str:
 
 def kpi_tile(key: str, label: str, value: str, note_text: str = "", *, action: str | None = None, color: str | None = None,
              help_text: str | None = None) -> bool:
-    """A KPI tile; returns True when its action link was clicked."""
-    with st.container(key=f"kpi-{key}"):
-        swatch = f'<i style="background:{color}"></i>' if color else ""
-        html(f'<div class="airm-kpi-label" title="{escape(label)}">{swatch}{escape(label)}</div>'
-             f'<div class="airm-kpi-value">{escape(value)}</div>'
-             f'<div class="airm-kpi-note" title="{escape(note_text)}">{escape(note_text) or "&nbsp;"}</div>')
-        if action:
-            # The key must not start with "kpi-": the tile CSS matches any class containing "st-key-kpi-".
-            return st.button(action, key=f"kpiaction-{key}", type="tertiary", icon=":material/arrow_forward:", help=help_text)
-        st.space(8)
+    """One cell of a kpi_strip; returns True when its action link was clicked."""
+    swatch = f'<i style="background:{color}"></i>' if color else ""
+    html(f'<div class="airm-kpi-label" title="{escape(label)}">{swatch}<span>{escape(label)}</span></div>'
+         f'<div class="airm-kpi-value">{escape(value)}</div>'
+         f'<div class="airm-kpi-note" title="{escape(note_text)}">{escape(note_text) or "&nbsp;"}</div>')
+    if action:
+        return st.button(action, key=f"kpiaction-{key}", type="tertiary", icon=":material/arrow_forward:", help=help_text)
     return False
+
+
+def tone_table(view: pd.DataFrame, *, risk: tuple[str, ...] = (), status: tuple[str, ...] = ()):
+    """Colour the text of risk/priority and status cells with the design tokens (works with st.dataframe selection)."""
+    p = palette()
+    by_label = {k.title(): k for k in p["risk"]} | {k: k for k in p["risk"]}
+
+    def risk_css(value) -> str:
+        key = by_label.get(str(value))
+        return f"color:{p['risk_ink'][key]};font-weight:600" if key else ""
+
+    def status_css(value) -> str:
+        tone = STATUS_TONE.get(str(value))
+        if tone == "ACCENT":
+            return f"color:{p['accent_ink']};font-weight:500"
+        return f"color:{p['risk_ink'][tone]};font-weight:500" if tone else f"color:{p['text_2']}"
+
+    styler = view.style
+    if risk:
+        styler = styler.map(risk_css, subset=[c for c in risk if c in view])
+    if status:
+        styler = styler.map(status_css, subset=[c for c in status if c in view])
+    return styler
 
 
 def timeline(items: list[tuple[str, str, str]]) -> None:
@@ -116,7 +158,7 @@ def event_text(kind: str, old: str | None, new: str | None, record: str | None =
 
 def note(text: str, title: str | None = None) -> None:
     lead = f"<b>{escape(title)}</b> " if title else ""
-    html(f'<div class="airm-note">{lead}{escape(text)}</div>')
+    html(f'<div class="airm-note"><span>{lead}{escape(text)}</span></div>')
 
 
 def empty_state(icon: str, title: str, body: str) -> None:

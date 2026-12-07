@@ -22,14 +22,14 @@ def risk_distribution(counts: dict[str, int], height: int = 220) -> go.Figure:
     values = [int(counts.get(c, 0)) for c in RISK_CATEGORIES]
     total = sum(values) or 1
     fig = go.Figure(go.Bar(
-        y=list(RISK_CATEGORIES), x=values, orientation="h",
+        y=[c.title() for c in RISK_CATEGORIES], x=values, orientation="h",
         marker=dict(color=[p["risk"][c] for c in RISK_CATEGORIES], line=dict(width=0), cornerradius=4),
         text=[f"{v:,}  ·  {v / total:.0%}" for v in values], textposition="outside", cliponaxis=False,
         textfont=dict(color=p["text"], size=12),
         hovertemplate="%{y}: %{x:,} transactions<extra></extra>",
     ))
-    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=70, t=6, b=6), bargap=0.38))
-    fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(color=p["text_2"], size=12))
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=70, t=6, b=6), bargap=0.5))
+    fig.update_yaxes(autorange="reversed", showgrid=False, ticklabelstandoff=10, tickfont=dict(color=p["text_2"], size=12))
     fig.update_xaxes(showgrid=False, showticklabels=False, range=[0, max(values + [1]) * 1.05])
     return fig
 
@@ -45,7 +45,7 @@ def activity_over_time(frame: pd.DataFrame, height: int = 260) -> go.Figure:
     for category in RISK_CATEGORIES:
         if category in pivot:
             fig.add_bar(x=pivot.index, y=pivot[category], name=category.title(), width=86_400_000 * 0.62,
-                        marker=dict(color=p["risk"][category], line=dict(color=p["surface"], width=1)),
+                        marker=dict(color=p["risk"][category], line=dict(width=0)),
                         hovertemplate="%{x|%d %b %Y}<br>" + category.title() + ": %{y:,}<extra></extra>")
     fig.update_layout(**plotly_layout(height, barmode="stack", bargap=0.35, margin=dict(l=8, r=8, t=30, b=8)))
     fig.update_xaxes(showgrid=False, tickformat="%d %b", dtick=86_400_000 if len(days) <= 14 else None)
