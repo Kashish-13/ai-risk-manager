@@ -1,14 +1,66 @@
-[theme]
-base = "dark"
-primaryColor = "#ff5c63"
-backgroundColor = "#080d17"
-secondaryBackgroundColor = "#101827"
-textColor = "#f8fafc"
-font = "sans serif"
-
 [server]
 headless = true
 runOnSave = false
+maxUploadSize = 50
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
+
+[theme]
+font = "Inter, -apple-system, 'Segoe UI', sans-serif"
+headingFont = "Inter, -apple-system, 'Segoe UI', sans-serif"
+codeFont = "'JetBrains Mono', ui-monospace, Consolas, monospace"
+baseFontSize = 14
+baseRadius = "7px"
+buttonRadius = "7px"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+showWidgetBorder = true
+
+# Light: white canvas, off-white chrome, navy text, blue-violet accent.
+[theme.light]
+primaryColor = "#5b50d6"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f7f9"
+textColor = "#1a1f36"
+borderColor = "#e3e6eb"
+dataframeBorderColor = "#eceef2"
+dataframeHeaderBackgroundColor = "#f7f8fa"
+linkColor = "#4338b8"
+redColor = "#c9344b"
+orangeColor = "#d4631c"
+yellowColor = "#b7791f"
+greenColor = "#1a7f4b"
+blueColor = "#5b50d6"
+
+[theme.light.sidebar]
+backgroundColor = "#f7f8fa"
+secondaryBackgroundColor = "#eef0f4"
+textColor = "#3c4257"
+borderColor = "#e3e6eb"
+primaryColor = "#5b50d6"
+
+# Dark: deep charcoal-navy canvas, slightly lighter panels, same hierarchy.
+[theme.dark]
+primaryColor = "#5f56e3"
+backgroundColor = "#0f1219"
+secondaryBackgroundColor = "#181c26"
+textColor = "#e6e8ee"
+borderColor = "#262c38"
+dataframeBorderColor = "#222834"
+dataframeHeaderBackgroundColor = "#151922"
+linkColor = "#bdb7fa"
+redColor = "#ef5d72"
+orangeColor = "#e8803f"
+yellowColor = "#d6a536"
+greenColor = "#3fb37a"
+blueColor = "#8b82f2"
+
+[theme.dark.sidebar]
+backgroundColor = "#0b0e14"
+secondaryBackgroundColor = "#151922"
+textColor = "#c3c8d4"
+borderColor = "#1e2430"
+primaryColor = "#8b82f2"
