@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest_tmp/
 .coverage
 .env
 data/raw/*
@@ -9,6 +10,10 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 data/openml_cache/
+data/app/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 models/*
 !models/.gitkeep
 !models/final_model.joblib
@@ -25,4 +30,5 @@ reports/figures/*
 reports/metrics/*
 !reports/metrics/.gitkeep
 !reports/metrics/*.json
+!reports/metrics/heldout_scores.csv.gz
 reports/.matplotlib/
