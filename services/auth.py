@@ -244,6 +244,7 @@ def update_preferences(user_id: int, landing_page: str, queue_batch_high: bool) 
             "UPDATE users SET pref_landing_page = ?, pref_queue_batch_high = ? WHERE id = ?",
             (landing_page, int(queue_batch_high), user_id),
         )
+        record_audit(conn, "preferences_updated", user_id, f"landing page {landing_page}, queue batch rows {'on' if queue_batch_high else 'off'}")
 
 
 def security_events(user_id: int, limit: int = 15) -> list[dict]:

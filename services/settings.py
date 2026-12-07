@@ -16,11 +16,25 @@ LOGIN_LOCK_MINUTES = 15
 
 BATCH_MAX_ROWS = 200_000
 BATCH_CHUNK_ROWS = 5_000
+BATCH_EXPLAIN_LIMIT = 2_000  # queued batch rows explained with TreeSHAP per upload
 
 RISK_CATEGORIES = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+# Alert status of a scored transaction (stored on analyses.review_status).
 REVIEW_STATUSES = ("Pending", "Escalated", "Reviewed", "Closed")
 FEEDBACK_VERDICTS = ("Confirmed fraud", "Legitimate transaction", "Inconclusive")
-LANDING_PAGES = ("overview", "analyze", "investigation")
+LANDING_PAGES = ("overview", "alerts", "investigation", "analyze")
+
+CASE_STATUSES = ("Open", "Investigating", "Escalated", "Resolved")
+CASE_PRIORITIES = ("Low", "Medium", "High", "Critical")
+PRIORITY_FOR_RISK = {"LOW": "Low", "MEDIUM": "Medium", "HIGH": "High", "CRITICAL": "Critical"}
+
+ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024
+ATTACHMENT_TYPES = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+                    "csv": "text/csv", "txt": "text/plain"}
+
+# Held-out test-set probabilities produced by scripts/build_heldout_scores.py from the saved model.
+HELDOUT_SCORES_PATH = METRICS_DIR / "heldout_scores.csv.gz"
+HELDOUT_MANIFEST_PATH = METRICS_DIR / "heldout_scores_manifest.json"
 
 
 def database_path() -> Path:

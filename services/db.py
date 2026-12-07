@@ -111,7 +111,93 @@ CREATE TABLE IF NOT EXISTS audit_events (
     detail TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_audit_type_created ON audit_events(event_type, created_at);
+
+CREATE TABLE IF NOT EXISTS cases (
+    id TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('Open', 'Investigating', 'Escalated', 'Resolved')),
+    priority TEXT NOT NULL CHECK (priority IN ('Low', 'Medium', 'High', 'Critical')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cases_owner ON cases(owner_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_cases_assignee ON cases(assignee_id, updated_at);
+
+-- An alert (scored transaction) belongs to at most one case.
+CREATE TABLE IF NOT EXISTS case_alerts (
+    case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    analysis_id TEXT NOT NULL UNIQUE REFERENCES analyses(id) ON DELETE CASCADE,
+    added_at TEXT NOT NULL,
+    added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    PRIMARY KEY (case_id, analysis_id)
+);
+
+CREATE TABLE IF NOT EXISTS case_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_case_notes_case ON case_notes(case_id);
+
+CREATE TABLE IF NOT EXISTS case_attachments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    media_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+    sha256 TEXT NOT NULL,
+    content BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_case_attachments_case ON case_attachments(case_id);
+
+CREATE TABLE IF NOT EXISTS case_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    from_value TEXT,
+    to_value TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_case_events_case ON case_events(case_id);
+
+-- Saved what-if thresholds. These never change the production decision threshold.
+CREATE TABLE IF NOT EXISTS threshold_scenarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    name TEXT NOT NULL,
+    threshold REAL NOT NULL CHECK (threshold > 0 AND threshold < 1),
+    precision REAL NOT NULL,
+    recall REAL NOT NULL,
+    f1 REAL NOT NULL,
+    tp INTEGER NOT NULL, fp INTEGER NOT NULL, tn INTEGER NOT NULL, fn INTEGER NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+);
 """
+
+SCHEMA_VERSION = 2
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Additive, idempotent upgrades for databases created by earlier versions."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version < 2:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(audit_events)")}
+        for column in ("record_type", "record_id"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE audit_events ADD COLUMN {column} TEXT")  # fixed identifiers, not user input
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_user_created ON audit_events(user_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_record ON audit_events(record_id)")
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 def utc_now() -> str:
@@ -144,10 +230,13 @@ def init_db() -> None:
     with connect() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        _migrate(conn)
 
 
-def record_audit(conn: sqlite3.Connection, event_type: str, user_id: int | None = None, detail: str = "") -> None:
+def record_audit(conn: sqlite3.Connection, event_type: str, user_id: int | None = None, detail: str = "", *,
+                 record_type: str | None = None, record_id: str | None = None) -> None:
+    """Append an audit event. Callers must never pass passwords, tokens, or other secrets in `detail`."""
     conn.execute(
-        "INSERT INTO audit_events (user_id, created_at, event_type, detail) VALUES (?, ?, ?, ?)",
-        (user_id, utc_now(), event_type, detail[:500]),
+        "INSERT INTO audit_events (user_id, created_at, event_type, detail, record_type, record_id) VALUES (?, ?, ?, ?, ?, ?)",
+        (user_id, utc_now(), event_type, detail[:500], record_type, record_id),
     )

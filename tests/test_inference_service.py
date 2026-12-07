@@ -105,3 +105,34 @@ def test_unloadable_model_with_correct_libraries_points_to_restore(tmp_path):
     with pytest.raises(ArtifactError, match="Could not load final_model.joblib") as caught:
         load_bundle(models_dir=tmp_path, metrics_dir=tmp_path)
     assert caught.value.hint == RESTORE_HINT
+
+
+def test_batch_explanations_match_single_row_explanations(bundle):
+    from services.inference import explain_rows
+
+    frame = demo_frame(bundle)
+    frame.index = [7, 11]
+    batch = explain_rows(bundle, frame, top_n=5)
+    assert set(batch) == {7, 11}
+    for index in frame.index:
+        single = explain_row(bundle, frame.loc[[index]], top_n=5)
+        assert batch[index].factors == pytest.approx(single.factors)
+        assert batch[index].base_log_odds == pytest.approx(single.base_log_odds)
+    assert explain_rows(bundle, frame.iloc[0:0]) == {}
+
+
+def test_batch_factors_are_stored_for_queued_rows_only(app_db, bundle):
+    from services import auth
+    from services import repository as repo
+    from services.inference import explain_rows
+
+    frame = demo_frame(bundle)
+    results = score_frame(bundle, frame).assign(amount=frame["Amount"].to_numpy())
+    factors = {i: e.factors for i, e in explain_rows(bundle, frame).items()}
+    user = auth.register("batch@example.com", "Batch Analyst", "Riskdemo2026!")
+    batch_id, queued = repo.save_batch(user.id, "demo.csv", results, 2, 0, True, threshold=bundle.threshold,
+                                       model_name=bundle.model_name, fingerprint=bundle.fingerprint, factors=factors)
+    stored = repo.list_analyses(user.id, search=batch_id)
+    assert queued == len(stored) == int((results["flagged"] | results["risk_category"].isin(["HIGH", "CRITICAL"])).sum())
+    for record in stored.itertuples():
+        assert record.top_factors, "queued rows keep their explanation"

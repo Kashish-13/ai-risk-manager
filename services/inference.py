@@ -168,16 +168,36 @@ def explain_row(bundle: ModelBundle, row: pd.DataFrame, top_n: int = 8) -> Expla
     estimator = bundle.model.steps[-1][1] if hasattr(bundle.model, "steps") else None
     if estimator is None or not hasattr(estimator, "get_booster"):
         return None
-    validated = validate_prediction_input(row, bundle.raw_columns)
+    explanations = _treeshap(bundle, estimator, xgb, row, top_n)
+    return explanations[0]
+
+
+def explain_rows(bundle: ModelBundle, frame: pd.DataFrame, top_n: int = 8) -> dict:
+    """TreeSHAP explanations for several rows at once, keyed by the frame's index (empty if not XGBoost)."""
+    try:
+        import xgboost as xgb
+    except ImportError:
+        return {}
+    estimator = bundle.model.steps[-1][1] if hasattr(bundle.model, "steps") else None
+    if estimator is None or not hasattr(estimator, "get_booster") or frame.empty:
+        return {}
+    return dict(zip(frame.index, _treeshap(bundle, estimator, xgb, frame, top_n)))
+
+
+def _treeshap(bundle: ModelBundle, estimator, xgb, frame: pd.DataFrame, top_n: int) -> list[Explanation]:
+    validated = validate_prediction_input(frame, bundle.raw_columns)
     transformed = bundle.model[:-1].transform(validated)
     names = [str(name).split("__", 1)[-1] for name in bundle.model[-2].get_feature_names_out()]
-    contributions = estimator.get_booster().predict(xgb.DMatrix(np.asarray(transformed)), pred_contribs=True)[0]
-    grouped: dict[str, float] = {}
-    for name, value in zip(names, contributions[:-1]):
-        label = "Amount" if name.startswith("Amount") else name
-        grouped[label] = grouped.get(label, 0.0) + float(value)
-    ordered = sorted(grouped.items(), key=lambda item: abs(item[1]), reverse=True)[:top_n]
-    return Explanation(base_log_odds=float(contributions[-1]), factors=ordered)
+    matrix = estimator.get_booster().predict(xgb.DMatrix(np.asarray(transformed)), pred_contribs=True)
+    out = []
+    for contributions in matrix:
+        grouped: dict[str, float] = {}
+        for name, value in zip(names, contributions[:-1]):
+            label = "Amount" if name.startswith("Amount") else name
+            grouped[label] = grouped.get(label, 0.0) + float(value)
+        ordered = sorted(grouped.items(), key=lambda item: abs(item[1]), reverse=True)[:top_n]
+        out.append(Explanation(base_log_odds=float(contributions[-1]), factors=ordered))
+    return out
 
 
 def guidance(category: str) -> tuple[str, str]:

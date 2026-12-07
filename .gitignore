@@ -30,4 +30,5 @@ reports/figures/*
 reports/metrics/*
 !reports/metrics/.gitkeep
 !reports/metrics/*.json
+!reports/metrics/heldout_scores.csv.gz
 reports/.matplotlib/
