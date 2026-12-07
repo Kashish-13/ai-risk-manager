@@ -111,6 +111,8 @@ The dashboard reads actual importance values from the selected fitted model. XGB
 
 Python 3.11 or newer is recommended.
 
+> **Pinned model libraries.** `models/final_model.joblib` is a pickled scikit-learn/XGBoost pipeline, so it must be loaded with the library versions pinned in `requirements.txt` (`xgboost==2.1.4`, `scikit-learn==1.8.0`). XGBoost 3.x cannot unpickle it and fails with `input stream corrupted` even though the file is intact. If you see that message, run `pip install -r requirements.txt` in the active environment and restart the app.
+
 ```powershell
 git clone https://github.com/Kashish-13/ai-risk-manager.git
 cd ai-risk-manager
@@ -144,11 +146,12 @@ The suite covers the original ML contracts plus authentication (hashing, validat
 
 | Check | Result |
 | --- | --- |
-| `pytest` (full suite) | **72 passed**: 17 original ML tests, 34 auth/repository/batch-validation tests, 8 inference-service/report tests, 13 app-level tests |
+| `pytest` (full suite) | **76 passed**: 17 original ML tests, 34 auth/repository/batch-validation tests, 12 inference-service/report tests (including model fingerprint and library-version checks), 13 app-level tests |
 | Import check (`python -c "import app"`) | Passes; the module now exits cleanly outside the Streamlit runtime |
 | Live server (`streamlit run app.py`) | `/_stcore/health` returns `ok` |
 | Browser walkthrough (Playwright, light and dark themes) | Sign-up on a fresh database, sign-in, all 10 pages, single and batch scoring, the investigation workflow (status, verdict, notes, history), PDF and CSV exports, profile update, password change (old password rejected afterwards), landing-page preference, clear-history confirmation, and sign-out |
-| Model artifacts | `models/`, `reports/`, `src/`, and `config/` are unchanged; the app reports the fingerprint of the loaded model file |
+| Model artifacts | `models/`, `reports/`, `src/`, and `config/` are byte-identical to the original snapshot; model fingerprint `a3937118e023` (SHA-256 prefix of `final_model.joblib`) |
+| Clean virtual environment | Fresh `.venv` from `requirements.txt` (Streamlit 1.68, xgboost 2.1.4, scikit-learn 1.8.0): model loads, single and batch scoring match the global environment, all pages load |
 
 If `pytest` cannot create its temporary directory on Windows (a `PermissionError` under `%TEMP%\pytest-of-<user>`), point it at a writable folder: `pytest -p no:cacheprovider --basetemp=.\.pytest_tmp`.
 

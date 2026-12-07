@@ -71,3 +71,37 @@ def test_schema_mismatch_is_rejected(bundle):
         score_frame(bundle, demo_frame(bundle).drop(columns=["V5"]))
     with pytest.raises(ValueError):
         score_frame(bundle, demo_frame(bundle).assign(Extra=np.ones(2)))
+
+
+def test_model_fingerprint_matches_the_original_artifact(bundle):
+    assert bundle.fingerprint == "a3937118e023"
+
+
+def test_installed_libraries_match_the_model_runtime():
+    """XGBoost 3.x cannot unpickle this model; requirements.txt must pin the versions that can."""
+    from services.inference import MODEL_RUNTIME, runtime_mismatches
+    from services.settings import ROOT
+
+    assert runtime_mismatches() == []
+    requirements = (ROOT / "requirements.txt").read_text().splitlines()
+    for package, required in MODEL_RUNTIME.items():
+        assert f"{package}=={required}" in requirements
+
+
+def test_unloadable_model_with_wrong_libraries_points_to_reinstall(monkeypatch, tmp_path):
+    import services.inference as inference
+
+    (tmp_path / "final_model.joblib").write_bytes(b"not a pickle")
+    monkeypatch.setattr(inference, "runtime_mismatches", lambda: ["xgboost 3.4.1 (requires 2.1.4)"])
+    with pytest.raises(inference.ArtifactError, match="xgboost 3.4.1") as caught:
+        inference.load_bundle(models_dir=tmp_path, metrics_dir=tmp_path)
+    assert "pip install -r requirements.txt" in caught.value.hint
+
+
+def test_unloadable_model_with_correct_libraries_points_to_restore(tmp_path):
+    from services.inference import RESTORE_HINT, ArtifactError
+
+    (tmp_path / "final_model.joblib").write_bytes(b"not a pickle")
+    with pytest.raises(ArtifactError, match="Could not load final_model.joblib") as caught:
+        load_bundle(models_dir=tmp_path, metrics_dir=tmp_path)
+    assert caught.value.hint == RESTORE_HINT

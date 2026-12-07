@@ -17,7 +17,7 @@ def bundle() -> ModelBundle:
         return _cached_bundle()
     except ArtifactError as exc:
         st.error(f"Model artifacts are unavailable: {exc}")
-        st.info("Restore the files in models/ and reports/metrics/, then restart the app.")
+        st.info(exc.hint)
         st.stop()
 
 

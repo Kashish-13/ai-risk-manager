@@ -30,8 +30,33 @@ RISK_GUIDANCE = {
 }
 
 
+RESTORE_HINT = "Restore the files in models/ and reports/metrics/, then restart the app."
+# Library versions that read the pickled pipeline correctly. XGBoost 3.x cannot unpickle this
+# model ("input stream corrupted"). Keep these in step with the pins in requirements.txt.
+MODEL_RUNTIME = {"xgboost": "2.1.4", "scikit-learn": "1.8.0"}
+
+
 class ArtifactError(RuntimeError):
     """Raised when saved model artifacts are missing or unreadable."""
+
+    def __init__(self, message: str, hint: str = RESTORE_HINT) -> None:
+        super().__init__(message)
+        self.hint = hint
+
+
+def runtime_mismatches() -> list[str]:
+    """Installed libraries whose version differs from the one the saved model needs."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    problems = []
+    for package, required in MODEL_RUNTIME.items():
+        try:
+            installed = version(package)
+        except PackageNotFoundError:
+            installed = "not installed"
+        if installed != required:
+            problems.append(f"{package} {installed} (requires {required})")
+    return problems
 
 
 @dataclass(frozen=True)
@@ -88,6 +113,12 @@ def load_bundle(models_dir: Path = MODELS_DIR, metrics_dir: Path = METRICS_DIR) 
     except FileNotFoundError as exc:
         raise ArtifactError("Required artifact is missing: final_model.joblib") from exc
     except Exception as exc:  # joblib can raise many unpickling errors
+        if mismatches := runtime_mismatches():
+            raise ArtifactError(
+                f"final_model.joblib could not be loaded with the installed libraries: {'; '.join(mismatches)}. "
+                f"The model file itself may be intact ({exc}).",
+                hint="Install the pinned versions with `pip install -r requirements.txt` in this environment, then restart the app.",
+            ) from exc
         raise ArtifactError(f"Could not load final_model.joblib: {exc}") from exc
     threshold_info = _read_json(models_dir / "threshold.json")
     try:
