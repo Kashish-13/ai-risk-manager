@@ -10,7 +10,7 @@ from services import cases as cs
 from services import repository as repo
 from services.analytics import evaluation_from_metrics
 from services.reports import model_summary_frame, risk_summary_pdf, to_csv_bytes
-from ui.components import card, empty_state, local_time, note, page_header, section
+from ui.components import card, empty_state, html, local_time, note, page_header, section
 from ui.state import bundle, user
 
 
@@ -55,32 +55,32 @@ def render() -> None:
         action.download_button("Download", data=to_csv_bytes(history.drop(columns=["top_factors", "user_id"], errors="ignore")),
                                file_name=f"analysis_history_{stamp}.csv", mime="text/csv", icon=":material/download:", width="stretch",
                                disabled=history.empty, key="rp_hist", on_click=repo.log_export, args=(me.id, "analysis_history"))
-        st.divider()
+        html('<div class="airm-rule"></div>')
         action = _row("Alert review report", "Alerts that were queued, escalated, reviewed, or annotated — with status, case, verdict, and notes.",
                       f"{len(cases):,} alerts")
         action.download_button("Download", data=to_csv_bytes(cases), file_name=f"investigation_report_{stamp}.csv", mime="text/csv",
                                icon=":material/download:", width="stretch", disabled=cases.empty, key="rp_cases",
                                on_click=repo.log_export, args=(me.id, "investigation_report"))
-        st.divider()
+        html('<div class="airm-rule"></div>')
         action = _row("Investigation cases", "Every case you own or are assigned: status, priority, owner, assignee, linked alerts, verdict progress, and dates.",
                       f"{len(case_files):,} cases")
         action.download_button("Download", data=to_csv_bytes(case_files), file_name=f"cases_{stamp}.csv", mime="text/csv",
                                icon=":material/download:", width="stretch", disabled=case_files.empty, key="rp_case_files",
                                on_click=repo.log_export, args=(me.id, "cases_csv"))
-        st.divider()
+        html('<div class="airm-rule"></div>')
         action = _row("Audit trail", "Sign-ins, analyses, alert and case actions, exports, and settings changes visible to you.",
                       f"{len(events):,} events")
         action.download_button("Download", data=to_csv_bytes(events[["created_at", "user_name", "category", "action", "event_type", "record_type",
                                                                      "record_id", "detail"]]),
                                file_name=f"audit_trail_{stamp}.csv", mime="text/csv", icon=":material/download:", width="stretch",
                                disabled=events.empty, key="rp_audit", on_click=repo.log_export, args=(me.id, "audit_csv"))
-        st.divider()
+        html('<div class="airm-rule"></div>')
         action = _row("Model performance summary", "Held-out metrics, confusion-matrix counts, threshold, dataset, and artifact fingerprint.",
                       "From saved evaluation artifacts")
         action.download_button("Download", data=to_csv_bytes(model_summary_frame(model, evaluation)),
                                file_name=f"model_performance_{stamp}.csv", mime="text/csv", icon=":material/download:", width="stretch",
                                key="rp_model", on_click=repo.log_export, args=(me.id, "model_performance"))
-        st.divider()
+        html('<div class="airm-rule"></div>')
         action = _row("Batch results", "Scored rows for one batch run: Amount, probability, score, category, and decision.",
                       f"{len(batches):,} batch run(s)")
         if batches.empty:

@@ -6,32 +6,40 @@ import streamlit as st
 from services import auth
 from ui.components import html, pct
 from ui.state import bundle
+from ui.theme import PALETTES
 
 _PANEL_CSS = """
 <style>
 [data-testid="stMainBlockContainer"] { max-width:1180px; padding-top:2.2rem; }
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] { display:none; }
-.airm-auth-panel { background:#0c1a2e; border-radius:14px; padding:38px 40px; color:#c7d0de; position:relative; overflow:hidden;
-  background-image:linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
-  background-size:36px 36px; }
-.airm-auth-panel h2 { color:#f4f7fb; font-size:30px; line-height:1.18; font-weight:650; letter-spacing:-.02em; margin:36px 0 12px; padding:0; }
-.airm-auth-panel p.lead { color:#a7b3c6; font-size:14.5px; line-height:1.6; max-width:440px; margin:0; }
-.airm-scale { margin:34px 0 8px; background:rgba(12,26,46,.86); border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:16px 18px; }
-.airm-scale-title { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#7f8ca3; font-weight:600; }
-.airm-scale-bar { display:grid; grid-template-columns:30fr 30fr 20fr 20fr; gap:3px; margin:12px 0 6px; }
-.airm-scale-bar div { height:8px; border-radius:2px; }
-.airm-scale-legend { display:grid; grid-template-columns:30fr 30fr 20fr 20fr; gap:3px; font-size:11.5px; color:#a7b3c6; }
-.airm-scale-legend span b { color:#e7ecf4; font-weight:600; display:block; font-size:11px; letter-spacing:.04em; }
-.airm-steps { margin-top:14px; display:grid; gap:10px; }
-.airm-step { display:flex; gap:12px; align-items:flex-start; background:rgba(12,26,46,.86); border:1px solid rgba(255,255,255,.07); border-radius:10px; padding:12px 14px; }
-.airm-step-n { flex:none; width:22px; height:22px; border-radius:6px; background:rgba(126,162,242,.16); color:#a9c0f5; font-size:12px; font-weight:650;
-  display:grid; place-items:center; }
-.airm-step b { color:#eef2f8; font-size:13.5px; font-weight:600; display:block; }
-.airm-step span { color:#93a0b4; font-size:12.5px; }
-.airm-auth-foot { margin-top:22px; padding-top:14px; border-top:1px solid rgba(255,255,255,.08); font-size:12px; color:#7f8ca3; display:flex; justify-content:space-between; gap:12px; }
-.airm-form-head h1 { font-size:24px; font-weight:650; margin:0; padding:0; }
-.airm-form-head p { color:var(--text-2); margin:4px 0 18px; font-size:14px; }
-.airm-fine { font-size:12px; color:var(--text-3); line-height:1.55; margin-top:14px; }
+.airm-auth-panel { background:#111633; border-radius:16px; padding:36px 40px 30px; color:#c3c8dd; position:relative; overflow:hidden;
+  background-image:radial-gradient(120% 70% at 100% 0%, rgba(124,112,240,.28), transparent 60%),
+                   radial-gradient(90% 60% at 0% 100%, rgba(59,130,246,.14), transparent 65%); }
+.airm-auth-panel .airm-brand { padding:0; }
+.airm-auth-panel .airm-brand-name { color:#f4f5fb; }
+.airm-auth-panel .airm-brand-sub { color:#9aa1bd; }
+.airm-auth-panel h2 { color:#f6f7fc; font-size:32px; line-height:1.15; font-weight:650; letter-spacing:-.025em; margin:44px 0 14px; padding:0; }
+.airm-auth-panel p.lead { color:#aeb4cc; font-size:14.5px; line-height:1.6; max-width:450px; margin:0; }
+.airm-scale { margin:34px 0 0; padding:18px 0 0; border-top:1px solid rgba(255,255,255,.09); }
+.airm-scale-title { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#8a91ad; font-weight:600; }
+.airm-scale-bar { display:grid; grid-template-columns:30fr 30fr 20fr 20fr; gap:3px; margin:12px 0 8px; }
+.airm-scale-bar div { height:6px; border-radius:3px; }
+.airm-scale-legend { display:grid; grid-template-columns:30fr 30fr 20fr 20fr; gap:3px; font-size:11.5px; color:#9aa1bd; }
+.airm-scale-legend span b { color:#e9ebf5; font-weight:600; display:block; font-size:11px; letter-spacing:.04em; }
+.airm-steps { margin-top:26px; border-top:1px solid rgba(255,255,255,.09); }
+.airm-step { display:flex; gap:14px; align-items:baseline; padding:13px 0; border-bottom:1px solid rgba(255,255,255,.07); }
+.airm-step-n { flex:none; width:18px; color:#a59df7; font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; }
+.airm-step b { color:#eef0f8; font-size:13.5px; font-weight:600; display:block; margin-bottom:2px; }
+.airm-step span { color:#9aa1bd; font-size:12.5px; }
+.airm-auth-foot { margin-top:22px; font-size:12px; color:#8a91ad; display:flex; justify-content:space-between; gap:12px; }
+.airm-form-head h1 { font-size:26px; font-weight:650; letter-spacing:-.02em; margin:0; padding:0; }
+.airm-form-head p { color:var(--text-2); margin:6px 0 22px; font-size:14px; }
+.airm-switch { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--text-3); }
+.st-key-auth-switch { margin-top:2px; }
+.st-key-auth-switch > div { width:auto !important; flex:0 0 auto !important; }
+.st-key-auth-switch .stMarkdown div { margin-bottom:0 !important; }
+.st-key-auth-switch button { padding:0 !important; min-height:0 !important; color:var(--accent-ink) !important; font-weight:600; }
+.airm-fine { font-size:12px; color:var(--text-3); line-height:1.55; margin-top:26px; padding-top:16px; border-top:1px solid var(--border); }
 @media (max-width: 900px) { .airm-auth-panel { min-height:auto; } }
 </style>
 """
@@ -40,16 +48,18 @@ _PANEL_CSS = """
 def _panel() -> None:
     model = bundle()
     test = model.test_metrics
+    # Bright band colours for the always-dark panel (the dark-theme risk palette), independent of the app theme.
+    risk = PALETTES["dark"]["risk"]
+    bars = "".join(f'<div style="background:{risk[level]}"></div>' for level in ("LOW", "MEDIUM", "HIGH", "CRITICAL"))
     html(
         '<div class="airm-auth-panel">'
-        '<div class="airm-brand" style="padding:0"><div class="airm-brand-mark">RM</div><div><div class="airm-brand-name">AI Risk Manager</div>'
+        '<div class="airm-brand"><div class="airm-brand-mark"></div><div><div class="airm-brand-name">AI Risk Manager</div>'
         '<div class="airm-brand-sub">Fraud risk operations</div></div></div>'
         '<h2>Score transaction risk.<br>Review what matters first.</h2>'
         '<p class="lead">A decision-support workspace for fraud analysts: model-estimated risk for each transaction, '
         'transparent severity bands, and an investigation queue with notes, status, and analyst verdicts.</p>'
         '<div class="airm-scale"><div class="airm-scale-title">Risk score bands (fraud probability × 100)</div>'
-        '<div class="airm-scale-bar"><div style="background:#1f9d63"></div><div style="background:#ddac1e"></div>'
-        '<div style="background:#c95d14"></div><div style="background:#d1385a"></div></div>'
+        f'<div class="airm-scale-bar">{bars}</div>'
         '<div class="airm-scale-legend"><span><b>LOW</b>0–29.99</span><span><b>MEDIUM</b>30–59.99</span>'
         '<span><b>HIGH</b>60–79.99</span><span><b>CRITICAL</b>80–100</span></div></div>'
         '<div class="airm-steps">'
@@ -61,6 +71,13 @@ def _panel() -> None:
         '<span>OpenML 1597</span></div>'
         '</div>'
     )
+
+
+def _switch(prompt: str, label: str, key: str) -> bool:
+    """'Prompt  Link' on one line under the form; the link is a real button."""
+    with st.container(key="auth-switch", horizontal=True, gap="small", vertical_alignment="center"):
+        html(f'<div class="airm-switch">{prompt}</div>')
+        return st.button(label, type="tertiary", key=key)
 
 
 def _sign_in() -> None:
@@ -86,9 +103,7 @@ def _sign_in() -> None:
                 st.session_state["session_token"] = token
                 st.session_state["landing_redirect"] = True
                 st.rerun()
-    left, right = st.columns([1.35, 1], vertical_alignment="center")
-    left.caption("New to AI Risk Manager?")
-    if right.button("Create an account", type="tertiary", key="to-signup"):
+    if _switch("New to AI Risk Manager?", "Create an account", "to-signup"):
         st.session_state["auth_mode"] = "signup"
         st.rerun()
 
@@ -126,9 +141,7 @@ def _sign_up() -> None:
                 st.session_state["session_token"] = token
                 st.session_state["landing_redirect"] = True
                 st.rerun()
-    left, right = st.columns([1.35, 1], vertical_alignment="center")
-    left.caption("Already have an account?")
-    if right.button("Sign in instead", type="tertiary", key="to-signin"):
+    if _switch("Already have an account?", "Sign in instead", "to-signin"):
         st.session_state["auth_mode"] = "signin"
         st.rerun()
 

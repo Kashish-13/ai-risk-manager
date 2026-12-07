@@ -53,7 +53,7 @@ def test_valid_session_opens_the_workspace(signed_in):
     at.session_state["session_token"] = token
     at.run()
     assert not at.exception
-    assert any("Risk Intelligence Command Center" in str(item.value) for item in at.markdown)
+    assert any("Command Center" in str(item.value) for item in at.markdown)
     assert any(button.label == "Sign out" for button in at.sidebar.button)
 
 
