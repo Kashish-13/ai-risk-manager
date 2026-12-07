@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import timedelta
 
 import numpy as np
 import pandas as pd
@@ -49,8 +50,8 @@ def activity_over_time(frame: pd.DataFrame, height: int = 260) -> go.Figure:
     fig.update_layout(**plotly_layout(height, barmode="stack", bargap=0.35, margin=dict(l=8, r=8, t=30, b=8)))
     fig.update_xaxes(showgrid=False, tickformat="%d %b", dtick=86_400_000 if len(days) <= 14 else None)
     if len(days) < 7:
-        pad = pd.Timedelta(days=(7 - len(days)) / 2 + 0.5)
-        fig.update_xaxes(range=[days[0] - pad, days[-1] + pad])
+        pad = timedelta(hours=(7 - len(days)) * 12 + 12)
+        fig.update_xaxes(range=[pd.Timestamp(days[0]) - pad, pd.Timestamp(days[-1]) + pad])
     fig.update_yaxes(title=None, rangemode="tozero")
     return fig
 
@@ -212,4 +213,211 @@ def verdict_bars(crosstab: pd.DataFrame, height: int = 220) -> go.Figure:
     fig.update_layout(**plotly_layout(height, barmode="stack", bargap=0.42, margin=dict(l=8, r=8, t=30, b=6)))
     fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(color=p["text_2"]))
     fig.update_xaxes(dtick=1 if len(crosstab) <= 10 else None, rangemode="tozero")
+    return fig
+
+
+# ---- Threshold simulator & model health -------------------------------------------------------
+
+def _threshold_markers(fig: go.Figure, current: float, proposed: float, p: dict) -> None:
+    fig.add_vline(x=current, line=dict(color=p["text_2"], width=1.5, dash="dot"))
+    fig.add_annotation(x=current, y=1, yref="paper", text="Production", showarrow=False, xanchor="right", yanchor="bottom",
+                       font=dict(size=11, color=p["text_2"]))
+    if abs(proposed - current) > 1e-9:
+        fig.add_vline(x=proposed, line=dict(color=p["accent"], width=2))
+        fig.add_annotation(x=proposed, y=1, yref="paper", text="Proposed", showarrow=False, xanchor="left", yanchor="bottom",
+                           font=dict(size=11, color=p["accent_ink"]))
+
+
+def threshold_curves(sweep: pd.DataFrame, current: float, proposed: float, x_range: tuple[float, float], height: int = 300) -> go.Figure:
+    """Precision, recall, and F1 on the held-out set as the decision threshold moves."""
+    p = palette()
+    fig = go.Figure()
+    for column, name, color, dash in (("precision", "Precision", p["accent"], "solid"), ("recall", "Recall", p["risk"]["CRITICAL"], "solid"),
+                                      ("f1", "F1", p["text_2"], "dash")):
+        fig.add_scatter(x=sweep["threshold"], y=sweep[column], name=name, mode="lines", line=dict(color=color, width=2, dash=dash),
+                        hovertemplate="Threshold %{x:.4f}<br>" + name + " %{y:.2%}<extra></extra>")
+    _threshold_markers(fig, current, proposed, p)
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=12, t=34, b=8), hovermode="x unified"))
+    fig.update_xaxes(range=list(x_range), title=dict(text="Decision threshold (fraud probability)", font=dict(size=11)), showgrid=False)
+    fig.update_yaxes(range=[0, 1.02], tickformat=".0%")
+    return fig
+
+
+def alert_volume(sweep: pd.DataFrame, current: float, proposed: float, x_range: tuple[float, float], height: int = 300) -> go.Figure:
+    """Alerts raised (true + false) at each threshold — the analyst workload the threshold implies."""
+    p = palette()
+    fig = go.Figure()
+    fig.add_scatter(x=sweep["threshold"], y=sweep["tp"], name="Fraud caught", mode="lines", stackgroup="one",
+                    line=dict(color=p["risk"]["CRITICAL"], width=0.5), hovertemplate="Threshold %{x:.4f}<br>Fraud caught %{y:,}<extra></extra>")
+    fig.add_scatter(x=sweep["threshold"], y=sweep["fp"], name="False alerts", mode="lines", stackgroup="one",
+                    line=dict(color=p["risk"]["MEDIUM"], width=0.5), hovertemplate="Threshold %{x:.4f}<br>False alerts %{y:,}<extra></extra>")
+    _threshold_markers(fig, current, proposed, p)
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=12, t=34, b=8), hovermode="x unified"))
+    fig.update_xaxes(range=list(x_range), title=dict(text="Decision threshold (fraud probability)", font=dict(size=11)), showgrid=False)
+    fig.update_yaxes(type="log", title=dict(text="Alerts (log scale)", font=dict(size=11)))
+    return fig
+
+
+def pr_curve(sweep: pd.DataFrame, points: list[tuple[str, float, float, str]], height: int = 300) -> go.Figure:
+    """Precision vs recall across thresholds, with named operating points (label, recall, precision, color)."""
+    p = palette()
+    curve = sweep.sort_values("recall")
+    fig = go.Figure(go.Scatter(x=curve["recall"], y=curve["precision"], mode="lines", line=dict(color=p["text_3"], width=2), name="All thresholds",
+                               customdata=curve["threshold"], hovertemplate="Recall %{x:.2%} · Precision %{y:.2%}<br>Threshold %{customdata:.4f}<extra></extra>"))
+    for i, (name, recall, precision, color) in enumerate(points):
+        # Alternate label sides so nearby points (production vs proposed) never overprint each other.
+        fig.add_scatter(x=[recall], y=[precision], mode="markers+text", name=name, text=[name],
+                        textposition="top left" if i % 2 == 0 else "bottom right",
+                        marker=dict(size=11, color=color, line=dict(color=p["surface"], width=2)), textfont=dict(size=11, color=p["text"]),
+                        hovertemplate=f"{name}<br>Recall %{{x:.2%}} · Precision %{{y:.2%}}<extra></extra>")
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=12, t=8, b=8), showlegend=False))
+    fig.update_xaxes(range=[0, 1.02], tickformat=".0%", title=dict(text="Recall (fraud caught)", font=dict(size=11)))
+    fig.update_yaxes(range=[0, 1.04], tickformat=".0%", title=dict(text="Precision (alerts that are fraud)", font=dict(size=11)))
+    return fig
+
+
+def roc_curve(probabilities: np.ndarray, labels: np.ndarray, threshold: float, height: int = 300) -> go.Figure:
+    from sklearn.metrics import roc_curve as sk_roc
+
+    p = palette()
+    fpr, tpr, thresholds = sk_roc(labels, probabilities)
+    fig = go.Figure(go.Scatter(x=fpr, y=tpr, mode="lines", line=dict(color=p["accent"], width=2), customdata=thresholds,
+                               hovertemplate="False positive rate %{x:.4%}<br>True positive rate %{y:.2%}<extra></extra>"))
+    fig.add_scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color=p["border_strong"], dash="dot", width=1), hoverinfo="skip")
+    predicted = probabilities >= threshold
+    op_fpr = float((predicted & (labels == 0)).sum() / max((labels == 0).sum(), 1))
+    op_tpr = float((predicted & (labels == 1)).sum() / max((labels == 1).sum(), 1))
+    fig.add_scatter(x=[op_fpr], y=[op_tpr], mode="markers", marker=dict(size=10, color=p["risk"]["CRITICAL"], line=dict(color=p["surface"], width=2)),
+                    hovertemplate="Production threshold<br>FPR %{x:.4%} · TPR %{y:.2%}<extra></extra>")
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=12, t=8, b=8), showlegend=False))
+    fig.update_xaxes(type="log", range=[-5, 0], title=dict(text="False positive rate (log scale)", font=dict(size=11)))
+    fig.update_yaxes(range=[0, 1.03], tickformat=".0%", title=dict(text="True positive rate (recall)", font=dict(size=11)))
+    return fig
+
+
+def probability_by_class(probabilities: np.ndarray, labels: np.ndarray, threshold: float, height: int = 280) -> go.Figure:
+    """Held-out risk-score distribution per actual class, in 2-point bins (log counts)."""
+    p = palette()
+    edges = np.arange(0, 102, 2)
+    fig = go.Figure()
+    for value, name, color in ((0, "Actual legitimate", p["accent"]), (1, "Actual fraud", p["risk"]["CRITICAL"])):
+        counts, _ = np.histogram(np.clip(probabilities[labels == value] * 100, 0, 100), bins=edges)
+        fig.add_bar(x=edges[:-1] + 1, y=np.where(counts > 0, counts, np.nan), width=1.7, name=name, marker=dict(color=color, line=dict(width=0)),
+                    customdata=np.stack([edges[:-1], edges[1:]], axis=1),
+                    hovertemplate=name + "<br>Score %{customdata[0]}–%{customdata[1]}: %{y:,}<extra></extra>")
+    fig.add_vline(x=threshold * 100, line=dict(color=p["text_2"], width=1.5, dash="dot"))
+    fig.update_layout(**plotly_layout(height, barmode="overlay", margin=dict(l=8, r=8, t=30, b=8)))
+    fig.update_traces(opacity=0.85)
+    fig.update_xaxes(range=[-1, 101], title=dict(text="Risk score (probability × 100)", font=dict(size=11)), showgrid=False)
+    fig.update_yaxes(type="log", title=dict(text="Transactions (log)", font=dict(size=11)))
+    return fig
+
+
+# ---- Pattern explorer -------------------------------------------------------------------------
+
+def amount_by_class(frame: pd.DataFrame, height: int = 280) -> go.Figure:
+    """Share of each class's transactions per log-spaced amount bin."""
+    p = palette()
+    edges = np.concatenate([[0, 0.5], np.logspace(0, np.log10(max(float(frame["Amount"].max()), 10) + 1), 28)])
+    fig = go.Figure()
+    for value, name, color in ((0, "Legitimate", p["accent"]), (1, "Fraud", p["risk"]["CRITICAL"])):
+        amounts = frame.loc[frame["Class"] == value, "Amount"].to_numpy()
+        if len(amounts) == 0:
+            continue
+        counts, _ = np.histogram(amounts, bins=edges)
+        share = counts / len(amounts)
+        centers = np.sqrt(np.maximum(edges[:-1], 0.05) * edges[1:])
+        fig.add_scatter(x=centers, y=share, mode="lines+markers", name=f"{name} ({len(amounts):,})", line=dict(color=color, width=2, shape="spline"),
+                        marker=dict(size=4), customdata=np.stack([edges[:-1], edges[1:], counts], axis=1),
+                        hovertemplate=name + "<br>Amount %{customdata[0]:,.2f}–%{customdata[1]:,.2f}<br>%{y:.1%} of class (%{customdata[2]:,})<extra></extra>")
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=12, t=30, b=8)))
+    fig.update_xaxes(type="log", title=dict(text="Amount (log scale; currency not specified)", font=dict(size=11)))
+    fig.update_yaxes(tickformat=".0%", title=dict(text="Share of class", font=dict(size=11)), rangemode="tozero")
+    return fig
+
+
+def band_fraud_rates(bands: pd.DataFrame, height: int = 280) -> go.Figure:
+    p = palette()
+    fig = go.Figure()
+    fig.add_bar(x=bands["band"].astype(str), y=bands["transactions"], name="Transactions", marker=dict(color=p["muted_bg"], line=dict(color=p["border_strong"], width=1)),
+                hovertemplate="Amount %{x}<br>%{y:,} transactions<extra></extra>")
+    fig.add_scatter(x=bands["band"].astype(str), y=bands["fraud_rate"], name="Fraud rate", yaxis="y2", mode="lines+markers",
+                    line=dict(color=p["risk"]["CRITICAL"], width=2), marker=dict(size=7), customdata=bands["fraud"],
+                    hovertemplate="Amount %{x}<br>Fraud rate %{y:.3%} (%{customdata:,} fraud)<extra></extra>")
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=8, t=30, b=8),
+                                      yaxis2=dict(overlaying="y", side="right", tickformat=".2%", showgrid=False, rangemode="tozero",
+                                                  title=dict(text="Fraud rate", font=dict(size=11)))))
+    fig.update_layout(yaxis=dict(type="log", title=dict(text="Transactions (log)", font=dict(size=11))))  # primary axis only
+    fig.update_xaxes(title=dict(text="Amount band", font=dict(size=11)), showgrid=False)
+    return fig
+
+
+def feature_by_class(frame: pd.DataFrame, feature: str, height: int = 280) -> go.Figure:
+    """Overlaid density histograms of one feature for fraud vs legitimate rows (1st–99th percentile range)."""
+    p = palette()
+    values = frame[feature].astype(float)
+    lo, hi = np.nanpercentile(values, [0.5, 99.5]) if len(values) else (0, 1)
+    edges = np.linspace(lo, hi if hi > lo else lo + 1, 60)
+    fig = go.Figure()
+    for value, name, color in ((0, "Legitimate", p["accent"]), (1, "Fraud", p["risk"]["CRITICAL"])):
+        part = values[frame["Class"] == value]
+        if len(part) == 0:
+            continue
+        counts, _ = np.histogram(part.clip(edges[0], edges[-1]), bins=edges)
+        fig.add_scatter(x=(edges[:-1] + edges[1:]) / 2, y=counts / len(part), mode="lines", name=f"{name} ({len(part):,})", fill="tozeroy",
+                        line=dict(color=color, width=2), hovertemplate=name + f"<br>{feature} %{{x:.2f}}<br>%{{y:.2%}} of class<extra></extra>")
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=12, t=30, b=8)))
+    fig.update_xaxes(title=dict(text=f"{feature} (0.5th–99.5th percentile)", font=dict(size=11)))
+    fig.update_yaxes(tickformat=".0%", title=dict(text="Share of class", font=dict(size=11)), rangemode="tozero")
+    return fig
+
+
+def effect_sizes(separation: pd.DataFrame, top: int = 12, height: int = 340) -> go.Figure:
+    p = palette()
+    data = separation.head(top).iloc[::-1]
+    colors = [p["risk"]["CRITICAL"] if v > 0 else p["accent"] for v in data["effect_size"]]
+    fig = go.Figure(go.Bar(y=data["feature"], x=data["effect_size"], orientation="h", marker=dict(color=colors, line=dict(width=0), cornerradius=3),
+                           customdata=np.stack([data["mean_fraud"], data["mean_legitimate"], data["correlation"]], axis=1),
+                           text=[f"{v:+.2f}" for v in data["effect_size"]], textposition="outside", cliponaxis=False, textfont=dict(color=p["text"], size=11),
+                           hovertemplate="%{y}<br>Effect size %{x:+.2f}<br>Mean fraud %{customdata[0]:.3f} · legitimate %{customdata[1]:.3f}"
+                                         "<br>Correlation with label %{customdata[2]:+.3f}<extra></extra>"))
+    span = max(float(data["effect_size"].abs().max()) if len(data) else 1, 0.5) * 1.25
+    fig.add_vline(x=0, line=dict(color=p["border_strong"], width=1))
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=40, t=8, b=8), bargap=0.32))
+    fig.update_yaxes(showgrid=False, tickfont=dict(color=p["text"], family="JetBrains Mono, monospace"))
+    fig.update_xaxes(range=[-span, span], title=dict(text="Standardized mean difference, fraud − legitimate", font=dict(size=11)))
+    return fig
+
+
+def correlation_heatmap(matrix: pd.DataFrame, height: int = 360) -> go.Figure:
+    p = palette()
+    neg, pos = p["accent"], p["risk"]["CRITICAL"]
+    fig = go.Figure(go.Heatmap(z=matrix.values, x=matrix.columns, y=matrix.index, zmin=-1, zmax=1,
+                               colorscale=[[0, neg], [0.5, p["surface_2"]], [1, pos]], xgap=2, ygap=2,
+                               colorbar=dict(thickness=10, len=0.8, tickfont=dict(size=10, color=p["text_2"]), outlinewidth=0),
+                               hovertemplate="%{y} × %{x}: %{z:+.2f}<extra></extra>"))
+    fig.update_layout(**plotly_layout(height, margin=dict(l=8, r=8, t=8, b=8)))
+    fig.update_xaxes(showgrid=False, tickfont=dict(family="JetBrains Mono, monospace", size=11))
+    fig.update_yaxes(showgrid=False, autorange="reversed", tickfont=dict(family="JetBrains Mono, monospace", size=11))
+    return fig
+
+
+# ---- Activity -------------------------------------------------------------------------------
+
+def events_per_day(events: pd.DataFrame, height: int = 220) -> go.Figure:
+    p = palette()
+    palette_cycle = [p["accent"], p["risk"]["LOW"], p["risk"]["MEDIUM"], p["risk"]["HIGH"], p["risk"]["CRITICAL"], p["text_3"], p["seq"][2]]
+    local = events.assign(day=pd.to_datetime(events["created_at"], utc=True).dt.tz_convert(None).dt.floor("D"))
+    pivot = local.pivot_table(index="day", columns="category", values="id", aggfunc="count", fill_value=0)
+    days = pd.date_range(pivot.index.min(), pivot.index.max(), freq="D")
+    pivot = pivot.reindex(days, fill_value=0)
+    fig = go.Figure()
+    for index, column in enumerate(pivot.columns):
+        fig.add_bar(x=pivot.index, y=pivot[column], name=column, width=86_400_000 * 0.6, marker=dict(color=palette_cycle[index % len(palette_cycle)]),
+                    hovertemplate="%{x|%d %b}<br>" + column + ": %{y:,}<extra></extra>")
+    fig.update_layout(**plotly_layout(height, barmode="stack", margin=dict(l=8, r=8, t=30, b=8)))
+    fig.update_xaxes(showgrid=False, tickformat="%d %b")
+    if len(days) < 7:
+        pad = timedelta(hours=(7 - len(days)) * 12 + 12)
+        fig.update_xaxes(range=[pd.Timestamp(days[0]) - pad, pd.Timestamp(days[-1]) + pad], dtick=86_400_000)
     return fig

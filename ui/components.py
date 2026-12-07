@@ -59,13 +59,59 @@ def risk_badge(category: str) -> str:
             f'<i style="background:{p["risk"][category]}"></i>{escape(category)}</span>')
 
 
-def status_badge(status: str) -> str:
+def status_badge(status: str, prefix: str = "") -> str:
+    """Badge for an alert status, case status, or case priority. `prefix` adds context such as 'Priority'."""
     tone = STATUS_TONE.get(status)
+    text = f"{prefix} {status}".strip()
     if tone is None:
-        return f'<span class="airm-badge neutral">{escape(status)}</span>'
+        return f'<span class="airm-badge neutral">{escape(text)}</span>'
     p = palette()
+    if tone == "ACCENT":
+        return (f'<span class="airm-badge" style="background:{p["accent_soft"]};color:{p["accent_ink"]}">'
+                f'<i style="background:{p["accent"]}"></i>{escape(text)}</span>')
     return (f'<span class="airm-badge" style="background:{p["risk_bg"][tone]};color:{p["risk_ink"][tone]}">'
-            f'<i style="background:{p["risk"][tone]}"></i>{escape(status)}</span>')
+            f'<i style="background:{p["risk"][tone]}"></i>{escape(text)}</span>')
+
+
+def kpi_tile(key: str, label: str, value: str, note_text: str = "", *, action: str | None = None, color: str | None = None,
+             help_text: str | None = None) -> bool:
+    """A KPI tile; returns True when its action link was clicked."""
+    with st.container(key=f"kpi-{key}"):
+        swatch = f'<i style="background:{color}"></i>' if color else ""
+        html(f'<div class="airm-kpi-label" title="{escape(label)}">{swatch}{escape(label)}</div>'
+             f'<div class="airm-kpi-value">{escape(value)}</div>'
+             f'<div class="airm-kpi-note" title="{escape(note_text)}">{escape(note_text) or "&nbsp;"}</div>')
+        if action:
+            # The key must not start with "kpi-": the tile CSS matches any class containing "st-key-kpi-".
+            return st.button(action, key=f"kpiaction-{key}", type="tertiary", icon=":material/arrow_forward:", help=help_text)
+        st.space(8)
+    return False
+
+
+def timeline(items: list[tuple[str, str, str]]) -> None:
+    """Render (text, when, who) items as a vertical timeline."""
+    if not items:
+        st.caption("No activity recorded yet.")
+        return
+    rows = "".join(f'<li>{escape(text)}<span>{escape(when)}{" · " + escape(who) if who else ""}</span></li>' for text, when, who in items)
+    html(f'<ul class="airm-timeline">{rows}</ul>')
+
+
+def event_text(kind: str, old: str | None, new: str | None, record: str | None = None) -> str:
+    """Plain-language description of an alert or case event."""
+    target = f"{record}: " if record else ""
+    texts = {
+        "created": "Created" + (" and placed in the alert queue (Pending)" if new == "Pending" else f" ({new})" if new else ""),
+        "auto_closed": "Scored and closed automatically — not flagged and below HIGH risk",
+        "status_changed": f"Status changed from {old} to {new}",
+        "note_added": "Note added",
+        "feedback_recorded": f"Analyst verdict recorded: {new}" + (f" (previously {old})" if old else ""),
+        "alert_linked": f"Alert {new} linked to this case",
+        "priority_changed": f"Priority changed from {old} to {new}",
+        "assigned": f"Assignee changed from {old} to {new}" if old else f"Assigned to {new}",
+        "evidence_added": f"Evidence attached: {new}",
+    }
+    return target + texts.get(kind, kind.replace("_", " ").capitalize())
 
 
 def note(text: str, title: str | None = None) -> None:

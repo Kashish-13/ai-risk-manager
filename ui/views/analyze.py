@@ -11,7 +11,7 @@ from services import repository as repo
 from services.inference import explain_row, guidance, score_frame
 from ui import charts
 from ui.components import card, card_title, empty_state, html, note, page_header, probability, risk_badge
-from ui.nav import go
+from ui.nav import open_alerts
 from ui.state import bundle, user
 from ui.theme import palette
 
@@ -127,10 +127,10 @@ def _result_panel(model) -> None:
             st.warning(f"The result could not be saved to history: {result['save_error']}")
         elif result["analysis_id"]:
             status = repo.initial_status(item.risk_category, item.flagged)
-            msg = "added to the review queue" if status == "Pending" else "saved and closed automatically (below review criteria)"
+            msg = "raised as a Pending alert" if status == "Pending" else "saved and closed automatically (below review criteria)"
             st.success(f"{result['analysis_id']} {msg}.", icon=":material/check_circle:")
-            if st.button("Open in Investigation Center", icon=":material/policy:", width="stretch"):
-                go("investigation", inv_selected=result["analysis_id"], inv_search="", inv_statuses=[], inv_categories=[])
+            if st.button("Open in Alert Management", icon=":material/notifications_active:", width="stretch"):
+                open_alerts(statuses=None, focus=result["analysis_id"], search=result["analysis_id"])
 
     if item.top_factors:
         with card("az-factors"):

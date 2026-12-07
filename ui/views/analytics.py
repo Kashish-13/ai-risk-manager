@@ -72,9 +72,9 @@ def render() -> None:
         card_title("Risk category distribution", f"{len(activity):,} scored transactions")
         charts.show(charts.risk_distribution(activity["risk_category"].value_counts().to_dict(), height=250), key="an_dist")
     with right, card("an-feedback"):
-        card_title("Analyst feedback", "Verdicts recorded in the Investigation Center, split by the model's original decision")
+        card_title("Analyst feedback", "Verdicts recorded by analysts, split by the model's original decision")
         if feedback.empty:
-            empty_state("rate_review", "No verdicts recorded yet", "Open a case in the Investigation Center and record a verdict.")
+            empty_state("rate_review", "No verdicts recorded yet", "Open an alert in Alert Management and record a verdict.")
         else:
             charts.show(charts.verdict_bars(feedback), key="an_verdicts")
             flagged = feedback[feedback["flagged"]]

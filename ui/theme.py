@@ -34,7 +34,12 @@ PALETTES = {
     },
 }
 
-STATUS_TONE = {"Pending": "MEDIUM", "Escalated": "CRITICAL", "Reviewed": "LOW", "Closed": None}
+# Badge tone per status/priority label: a risk level, "ACCENT", or None (neutral).
+STATUS_TONE = {
+    "Pending": "MEDIUM", "Escalated": "CRITICAL", "Reviewed": "LOW", "Closed": None,  # alerts
+    "Open": "ACCENT", "Investigating": "MEDIUM", "Resolved": "LOW",  # cases
+    "Low": "LOW", "Medium": "MEDIUM", "High": "HIGH", "Critical": "CRITICAL",  # case priority
+}
 
 
 def mode() -> str:
@@ -73,18 +78,22 @@ h1, h2, h3, h4 {{ letter-spacing:-0.015em; }}
 /* Sidebar */
 [data-testid="stSidebar"] {{ border-right:1px solid rgba(255,255,255,.06); }}
 [data-testid="stSidebarUserContent"] {{ padding-top:.4rem; }}
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{ padding:5px 10px; border-radius:6px; margin:0; }}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{ padding:3px 10px; border-radius:6px; margin:0; min-height:32px; }}
 [data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover {{ background:var(--nav-hover); }}
 [data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] p {{ color:var(--nav-text); font-size:13.5px; font-weight:500; }}
-[data-testid="stSidebar"] [data-testid="stPageLink"] {{ margin-bottom:-6px; }}
-.airm-brand {{ display:flex; align-items:center; gap:10px; padding:2px 6px 14px; }}
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] span[data-testid="stIconMaterial"] {{ color:var(--nav-muted); }}
+[data-testid="stSidebar"] [data-testid="stPageLink"] {{ margin-bottom:-8px; }}
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap:.55rem; }}
+.airm-brand {{ display:flex; align-items:center; gap:10px; padding:2px 6px 8px; }}
 .airm-brand-mark {{ width:30px; height:30px; border-radius:7px; background:#2b59c3; display:grid; place-items:center;
   color:#fff; font-weight:700; font-size:12.5px; letter-spacing:.02em; }}
 .airm-brand-name {{ color:#f3f6fb; font-weight:650; font-size:14.5px; line-height:1.1; }}
 .airm-brand-sub {{ color:var(--nav-muted); font-size:11.5px; }}
-.airm-nav-label {{ color:var(--nav-muted); font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; padding:14px 10px 4px; }}
-.airm-nav-active {{ display:flex; align-items:center; gap:10px; padding:5px 10px; border-radius:6px; background:var(--nav-active);
-  color:#ffffff; font-size:13.5px; font-weight:600; margin:0 0 2px; min-height:36px; box-shadow:inset 2px 0 0 #7ea2f2; }}
+.airm-nav-label {{ color:var(--nav-muted); font-size:10.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; padding:10px 10px 0; }}
+.airm-nav-active {{ display:flex; align-items:center; gap:10px; padding:3px 10px; border-radius:6px; background:var(--nav-active);
+  color:#ffffff; font-size:13.5px; font-weight:600; margin:0; min-height:32px; box-shadow:inset 2px 0 0 #7ea2f2; }}
+.airm-nav-text {{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }}
+.airm-nav-count {{ flex:none;  margin-left:auto; background:#a01c3a; color:#fff; border-radius:999px; font-size:11px; padding:0 7px; line-height:18px; font-weight:600; }}
 .airm-nav-active .material-symbols-rounded {{ font-family:'Material Symbols Rounded'; font-size:20px; color:#9db8f5; font-weight:normal;
   font-style:normal; line-height:1; letter-spacing:normal; text-transform:none; white-space:nowrap; -webkit-font-feature-settings:'liga'; }}
 .airm-user {{ display:flex; gap:10px; align-items:center; padding:12px 6px 6px; border-top:1px solid rgba(255,255,255,.07); margin-top:12px; }}
@@ -164,6 +173,42 @@ div[class*="st-key-card"] {{ background:var(--surface); border:1px solid var(--b
 .airm-notebox {{ background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:9px 11px; margin-bottom:8px; font-size:13px; color:var(--text);
   white-space:pre-wrap; word-break:break-word; }}
 .airm-notebox span {{ display:block; color:var(--text-3); font-size:11.5px; margin-bottom:3px; white-space:normal; }}
+
+/* KPI tiles (clickable through a tertiary button) */
+div[class*="st-key-kpi-"] {{ background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:13px 16px 6px;
+  box-shadow:var(--shadow); gap:0; min-height:100%; }}
+div[class*="st-key-kpi-"]:hover {{ border-color:var(--border-strong); }}
+div[class*="st-key-kpi-"] .stButton button {{ padding:0; min-height:24px; font-size:12.5px; color:var(--accent-ink); }}
+div[class*="st-key-kpi-"] .stMarkdown div {{ margin-bottom:0 !important; }}  /* Streamlit pulls markdown up by -1rem */
+div[class*="st-key-kpi-"] .stButton {{ margin-top:4px; }}
+.airm-kpi-label {{ display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--text-2); font-weight:500; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; }}
+.airm-kpi-label i {{ width:8px; height:8px; border-radius:2px; display:inline-block; flex:none; }}
+.airm-kpi-value {{ font-size:26px; font-weight:650; color:var(--text); letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:2px; line-height:1.25; }}
+.airm-kpi-note {{ font-size:12px; color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+
+/* Lists inside cards (alerts, cases, activity) */
+.airm-list {{ margin:2px 0 0; }}
+.airm-row {{ display:flex; align-items:center; gap:10px; padding:9px 2px; border-top:1px solid var(--border); font-size:13px; color:var(--text); min-width:0; }}
+.airm-row:first-child {{ border-top:0; }}
+.airm-row .grow {{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }}
+.airm-row .sub {{ color:var(--text-3); font-size:12px; white-space:nowrap; }}
+.airm-row .id {{ font-family:'JetBrains Mono', ui-monospace, monospace; font-size:12.5px; font-weight:500; color:var(--text); }}
+.airm-meta {{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12.5px; color:var(--text-3); margin:4px 0 2px; }}
+.airm-meta b {{ color:var(--text-2); font-weight:500; }}
+.airm-bulk {{ display:flex; align-items:center; gap:10px; font-size:13px; color:var(--text-2); }}
+.airm-bulk b {{ color:var(--text); }}
+.airm-progress {{ height:6px; border-radius:999px; background:var(--muted-bg); overflow:hidden; margin-top:6px; }}
+.airm-progress > div {{ height:100%; border-radius:999px; background:var(--accent); }}
+.airm-delta-up {{ color:{p['risk_ink']['LOW']}; font-weight:600; }}
+.airm-delta-down {{ color:{p['risk_ink']['CRITICAL']}; font-weight:600; }}
+.airm-status-dot {{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:middle; }}
+.airm-compare {{ width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }}
+.airm-compare th {{ text-align:right; font-weight:500; color:var(--text-3); font-size:12px; padding:6px 8px; border-bottom:1px solid var(--border); }}
+.airm-compare th:first-child, .airm-compare td:first-child {{ text-align:left; padding-left:0; }}
+.airm-compare td {{ text-align:right; padding:7px 8px; border-bottom:1px solid var(--border); color:var(--text); }}
+.airm-compare tr:last-child td {{ border-bottom:0; }}
+.airm-compare td.muted {{ color:var(--text-3); }}
 
 /* Widgets */
 .stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button {{ font-weight:550; }}

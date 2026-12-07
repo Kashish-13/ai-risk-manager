@@ -8,7 +8,7 @@ from services.reports import to_csv_bytes
 from services.settings import REVIEW_STATUSES, RISK_CATEGORIES
 from ui.components import (table_height, ANALYSIS_COLUMN_CONFIG, analysis_table_view, card, card_title, empty_state, local_time, page_header,
                            utc_day_bounds)
-from ui.nav import go
+from ui.nav import go, open_alerts
 from ui.state import user
 
 
@@ -45,8 +45,8 @@ def _analyses_tab(user_id: int) -> None:
                              selection_mode="single-row", key="tx_table", height=table_height(len(view), 560))
         if event.selection.rows:
             selected = view.iloc[event.selection.rows[0]]["Analysis ID"]
-            if st.button(f"Open {selected} in Investigation Center", type="primary", icon=":material/policy:"):
-                go("investigation", inv_selected=selected, inv_search="", inv_statuses=[], inv_categories=[])
+            if st.button(f"Open {selected} in Alert Management", type="primary", icon=":material/notifications_active:"):
+                open_alerts(statuses=None, focus=selected, search=selected)
         st.caption("This is the application's own analysis history. IDs are generated here; no customer, merchant, or account data is stored.")
 
 

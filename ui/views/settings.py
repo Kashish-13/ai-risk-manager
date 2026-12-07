@@ -12,7 +12,8 @@ from ui.components import card, card_title, local_time, note, page_header
 from ui.state import user
 from ui.theme import mode
 
-LANDING_LABELS = {"overview": "Overview", "analyze": "Analyze Transaction", "investigation": "Investigation Center"}
+LANDING_LABELS = {"overview": "Command Center", "alerts": "Alert Management", "investigation": "Investigation Workspace",
+                  "analyze": "Analyze Transaction"}
 EVENT_LABELS = {"login_success": "Signed in", "login_failed": "Failed sign-in attempt", "logout": "Signed out",
                 "password_changed": "Password changed", "account_created": "Account created",
                 "other_sessions_revoked": "Other sessions signed out"}
@@ -22,15 +23,15 @@ EVENT_LABELS = {"login_success": "Signed in", "login_failed": "Failed sign-in at
 def _clear_dialog(user_id: int) -> None:
     count = len(repo.list_analyses(user_id))
     batches = len(repo.list_batches(user_id))
-    st.write(f"This permanently deletes {count:,} analyses and {batches:,} batch runs, including their notes, verdicts, and review "
-             "history. Your account is kept. This cannot be undone.")
+    st.write(f"This permanently deletes {count:,} analyses, {batches:,} batch runs, and the cases you own, including their notes, "
+             "verdicts, evidence, and review history. Audit events and your account are kept. This cannot be undone.")
     typed = st.text_input("Type CLEAR to confirm")
     cancel, confirm = st.columns(2)
     if cancel.button("Cancel", width="stretch"):
         st.rerun()
     if confirm.button("Delete history", type="primary", width="stretch", disabled=typed.strip() != "CLEAR"):
         deleted = repo.clear_history(user_id)
-        for key in [k for k in st.session_state if str(k).startswith(("inv_", "tx_result", "bt_", "rp_"))]:
+        for key in [k for k in st.session_state if str(k).startswith(("inv_", "al_", "cs_", "cc_", "tx_result", "bt_", "rp_"))]:
             del st.session_state[key]
         st.session_state["settings_flash"] = f"Deleted {deleted:,} analyses and all batch runs."
         st.rerun()
@@ -96,7 +97,7 @@ def _preferences(me) -> None:
             landing = st.selectbox("Page to open after sign-in", list(LANDING_LABELS), format_func=LANDING_LABELS.get,
                                    index=list(LANDING_LABELS).index(me.pref_landing_page))
             queue = st.toggle("Add flagged and HIGH/CRITICAL batch rows to the review queue", value=me.pref_queue_batch_high,
-                              help="When on, each batch run creates Pending cases in the Investigation Center for rows that need review.")
+                              help="When on, each batch run raises Pending alerts in Alert Management for rows that need review.")
             saved = st.form_submit_button("Save preferences", type="primary")
         if saved:
             auth.update_preferences(me.id, landing, queue)
@@ -137,7 +138,7 @@ def _data(me) -> None:
                           icon=":material/download:", width="stretch", disabled=cases.empty,
                           on_click=repo.log_export, args=(me.id, "settings_investigations"))
     with card("st-danger"):
-        card_title("Clear analysis history", "Permanently delete all analyses, batch runs, notes, and verdicts in your workspace")
+        card_title("Clear analysis history", "Permanently delete all analyses, batch runs, cases, notes, and verdicts in your workspace")
         if st.button("Clear history…", icon=":material/delete:"):
             _clear_dialog(me.id)
 

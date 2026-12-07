@@ -1,4 +1,4 @@
-"""Page registry. Pages exist only for signed-in users (see app.py)."""
+"""Page registry and cross-page navigation. Pages exist only for signed-in users (see app.py)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,17 +15,22 @@ class NavItem:
     group: str
 
 
+# Keys are stable identifiers (stored as landing-page preferences); titles are what users see.
 NAV_ITEMS = [
-    NavItem("overview", "Overview", "space_dashboard", "Monitor"),
-    NavItem("transactions", "Transactions", "receipt_long", "Monitor"),
-    NavItem("analyze", "Analyze Transaction", "query_stats", "Analyze"),
-    NavItem("batch", "Batch Analysis", "upload_file", "Analyze"),
-    NavItem("investigation", "Investigation Center", "policy", "Investigate"),
-    NavItem("analytics", "Risk Analytics", "monitoring", "Insights"),
-    NavItem("explainability", "Explainability", "account_tree", "Insights"),
-    NavItem("performance", "Model Performance", "speed", "Insights"),
-    NavItem("reports", "Reports", "description", "Workspace"),
-    NavItem("settings", "Settings", "settings", "Workspace"),
+    NavItem("overview", "Command Center", "space_dashboard", "Workspace"),
+    NavItem("alerts", "Alert Management", "notifications_active", "Workspace"),
+    NavItem("investigation", "Investigation Workspace", "folder_managed", "Workspace"),
+    NavItem("transactions", "Transactions", "receipt_long", "Workspace"),
+    NavItem("analyze", "Analyze Transaction", "query_stats", "Workspace"),
+    NavItem("batch", "Batch Analysis", "upload_file", "Workspace"),
+    NavItem("analytics", "Risk Analytics", "monitoring", "Intelligence"),
+    NavItem("explorer", "Pattern Explorer", "scatter_plot", "Intelligence"),
+    NavItem("simulator", "Threshold Simulator", "tune", "Intelligence"),
+    NavItem("explainability", "Explainability", "account_tree", "Intelligence"),
+    NavItem("performance", "Model Health", "monitor_heart", "Intelligence"),
+    NavItem("audit", "Audit Trail", "history", "Administration"),
+    NavItem("reports", "Reports", "description", "Administration"),
+    NavItem("settings", "Settings", "settings", "Administration"),
 ]
 ITEMS = {item.key: item for item in NAV_ITEMS}
 
@@ -54,3 +59,14 @@ def current_key(page) -> str:
 def go(key: str, **state) -> None:
     st.session_state.update(state)
     st.switch_page(PAGES[key])
+
+
+def open_alerts(*, statuses: list[str] | None = None, priorities: list[str] | None = None, search: str = "",
+                focus: str | None = None, flagged_only: bool = False) -> None:
+    """Open Alert Management with the given filters (None statuses means all statuses)."""
+    go("alerts", al_statuses=list(statuses) if statuses is not None else [], al_priorities=list(priorities or []),
+       al_search=search, al_focus=focus, al_flagged=flagged_only, al_score=(0.0, 100.0))
+
+
+def open_case(case_id: str) -> None:
+    go("investigation", cs_focus=case_id, cs_search="", cs_statuses=[], cs_priorities=[], cs_assignee="All cases")

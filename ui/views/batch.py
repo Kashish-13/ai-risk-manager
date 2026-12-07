@@ -8,12 +8,12 @@ import streamlit as st
 
 from services import repository as repo
 from services.batch import BatchFileError, read_csv_bytes, validate_batch
-from services.inference import score_frame
+from services.inference import explain_rows, score_frame
 from services.reports import to_csv_bytes
-from services.settings import BATCH_CHUNK_ROWS, BATCH_MAX_ROWS, RISK_CATEGORIES
+from services.settings import BATCH_CHUNK_ROWS, BATCH_EXPLAIN_LIMIT, BATCH_MAX_ROWS, RISK_CATEGORIES
 from ui import charts
 from ui.components import table_height, Metric, card, card_title, empty_state, metric_strip, note, page_header, section
-from ui.nav import go
+from ui.nav import open_alerts
 from ui.state import bundle, user
 
 
@@ -63,9 +63,14 @@ def _score(model, data: bytes, filename: str) -> None:
     batch_id = queued = None
     if len(scored):
         stored = scored.assign(amount=valid["Amount"])
+        factors = {}
+        if user().pref_queue_batch_high:
+            # Explain the rows that become alerts, so analysts see "why" without the inputs being stored.
+            queued_rows = stored[stored["flagged"] | stored["risk_category"].isin(["HIGH", "CRITICAL"])].index[:BATCH_EXPLAIN_LIMIT]
+            factors = {int(i): e.factors for i, e in explain_rows(model, valid.loc[queued_rows]).items()}
         batch_id, queued = repo.save_batch(user().id, filename, stored, validation.rows_received, len(validation.rejected),
                                            user().pref_queue_batch_high, threshold=model.threshold,
-                                           model_name=model.model_name, fingerprint=model.fingerprint)
+                                           model_name=model.model_name, fingerprint=model.fingerprint, factors=factors)
     enriched = valid.copy()
     enriched.insert(0, "row", enriched.index)
     enriched = enriched.join(scored.assign(model_decision=scored["flagged"].map({True: "Flagged", False: "Below threshold"}))
@@ -140,8 +145,8 @@ def _results(model) -> None:
                              "risk_category": "Risk", "model_decision": "Model decision"},
                          height=table_height(len(shown.head(1000)), 460))
         if result["queued"]:
-            if st.button("Review queued rows in Investigation Center", icon=":material/policy:"):
-                go("investigation", inv_search=result["batch_id"], inv_statuses=[], inv_categories=[], inv_selected=None)
+            if st.button("Review queued rows in Alert Management", icon=":material/notifications_active:"):
+                open_alerts(statuses=None, search=result["batch_id"])
 
 
 def render() -> None:

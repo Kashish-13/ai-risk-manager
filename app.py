@@ -50,8 +50,9 @@ else:
 
     current = nav.current_key(page)
     try:
-        render_sidebar(current, user)
-        render_topbar(current, user, pending_alert_count(user.id))
+        pending = pending_alert_count(user.id)
+        render_sidebar(current, user, pending)
+        render_topbar(current, user, pending)
         page.run()
     except sqlite3.Error as exc:
         st.error(f"A database error occurred: {exc}. Your last action may not have been saved; please retry.")
