@@ -56,16 +56,33 @@ def test_missing_or_malformed_profile_is_ignored(monkeypatch, tmp_path):
     assert load_profile() is None
 
 
-@pytest.mark.parametrize("value", [1_248_758_499, 25691.17, 1e9])
-def test_amounts_above_the_training_maximum_are_not_scored(value):
+@pytest.mark.parametrize("value", [500, 5_000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 2_500_000, 5_000_000])
+def test_amounts_up_to_50_lakh_are_accepted(value):
     check = check_amount(value, PROFILE)
-    assert check.status == "out_of_range" and not check.can_score
-    assert f"{value:,.2f}" in check.message and "25,691.16" in check.message
+    assert check.can_score, check
+    assert amounts.INPUT_MAX == 5_000_000
 
 
-@pytest.mark.parametrize("value", [-0.01, -5])
+@pytest.mark.parametrize("value", [5_000_000.01, 5_000_001, 1_248_758_499, 1e12])
+def test_amounts_above_50_lakh_are_rejected(value):
+    for profile in (PROFILE, None):  # the input limit applies even without a training profile
+        check = check_amount(value, profile)
+        assert check.status == "over_limit" and not check.can_score
+        assert "50,00,000" in check.message
+
+
+@pytest.mark.parametrize("value", [25_691.17, 50_000, 5_000_000])
+def test_amounts_above_the_training_maximum_score_with_a_warning(value):
+    check = check_amount(value, PROFILE)
+    assert check.status == "out_of_training" and check.can_score and check.out_of_training
+    assert check.message == amounts.OUT_OF_TRAINING_WARNING
+    assert check.message.startswith("Out-of-training-range amount:") and "has not been validated" in check.message
+
+
+@pytest.mark.parametrize("value", [-0.01, -5, -5_000_000])
 def test_negative_amounts_are_invalid(value):
-    assert check_amount(value, PROFILE).status == "invalid"
+    check = check_amount(value, PROFILE)
+    assert check.status == "invalid" and not check.can_score
 
 
 @pytest.mark.parametrize("value", [None, "abc", float("nan"), float("inf")])
@@ -80,8 +97,30 @@ def test_amounts_inside_the_range_can_be_scored(value, status):
 
 
 def test_without_a_profile_only_basic_checks_apply():
-    assert check_amount(1_248_758_499, None).can_score
+    assert check_amount(5_000_000, None).status == "ok"
     assert check_amount(-1, None).status == "invalid"
+
+
+def test_check_never_modifies_the_value():
+    value = 1_248_758_499.0
+    check_amount(value, PROFILE)
+    assert value == 1_248_758_499.0 and "1,24,87,58,499.00" in check_amount(value, PROFILE).message
+
+
+@pytest.mark.parametrize(("value", "text"), [(0, "0.00"), (999, "999.00"), (1000, "1,000.00"), (100000, "1,00,000.00"),
+                                             (5_000_000, "50,00,000.00"), (25691.16, "25,691.16"), (-1500, "-1,500.00")])
+def test_indian_digit_grouping(value, text):
+    assert amounts.indian(value) == text
+
+
+def test_demo_presets_are_labelled_illustrative_and_within_the_limit():
+    labels = [p.label for p in amounts.DEMO_PRESETS]
+    assert labels == ["₹500", "₹1,000", "₹5,000", "₹10,000", "₹50,000", "₹1 lakh", "₹5 lakh", "₹10 lakh", "₹25 lakh", "₹50 lakh"]
+    assert [p.amount for p in amounts.DEMO_PRESETS] == [500, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000, 1_000_000,
+                                                         2_500_000, 5_000_000]
+    assert all(p.basis == "Illustrative INR-style demo input" and check_amount(p.amount, PROFILE).can_score
+               for p in amounts.DEMO_PRESETS)
+    assert "illustrative" in amounts.PRESET_NOTE and "does not specify a currency" in amounts.PRESET_NOTE
 
 
 def test_no_currency_is_assumed():
@@ -255,28 +294,70 @@ def _analyze_button(at):
     return next(b for b in at.button if b.label == "Analyze transaction")
 
 
-def test_out_of_range_amount_disables_analysis_without_changing_it(signed_in):
+@pytest.mark.parametrize("value", [-10.0, 5_000_000.01, 1_248_758_499.0])
+def test_rejected_amounts_disable_analysis_without_changing_them(signed_in, value):
     _, token = signed_in
     at = _run(token, "analyze")
-    at.number_input(key="az_amount").set_value(1_248_758_499.0).run()
+    at.number_input(key="az_amount").set_value(value).run()
     assert not at.exception, [e.value for e in at.exception]
-    assert at.number_input(key="az_amount").value == 1_248_758_499.0  # kept exactly as typed
-    assert any("above the largest amount the model was trained on" in e.value for e in at.error)
-    assert _analyze_button(at).disabled
+    assert at.number_input(key="az_amount").value == value  # kept exactly as typed, never clipped
+    assert at.error and _analyze_button(at).disabled
 
 
-def test_preset_fills_the_amount_and_analysis_runs(signed_in):
+def test_in_range_amount_scores_without_a_warning(signed_in):
     user, token = signed_in
     at = _run(token, "analyze")
     pills = at.get("button_group")[0]
-    typical = next(o for o in pills.options if o.startswith("Typical"))
-    pills.set_value(typical).run()
+    pills.set_value("₹10,000").run()  # inside the training range but rare (above its 99.9th percentile)
+    assert at.number_input(key="az_amount").value == 10_000
+    assert [w.value.split(":")[0] for w in at.warning] == ["Unusually large"] and not _analyze_button(at).disabled
+    at.get("button_group")[0].set_value("₹1,000").run()
     assert not at.exception, [e.value for e in at.exception]
-    assert at.number_input(key="az_amount").value == pytest.approx(21.99)
-    assert not at.error and not _analyze_button(at).disabled
+    assert at.number_input(key="az_amount").value == 1_000
+    assert not at.error and not at.warning and not _analyze_button(at).disabled
     count = len(repo.list_analyses(user.id))
     _analyze_button(at).click().run()
     assert not at.exception and len(repo.list_analyses(user.id)) == count + 1
+    assert not at.warning
+
+
+def test_50_lakh_is_scored_with_the_out_of_training_warning(signed_in, model):
+    from services.inference import score_frame
+
+    user, token = signed_in
+    at = _run(token, "analyze")
+    at.get("button_group")[0].set_value("₹50 lakh").run()
+    assert at.number_input(key="az_amount").value == 5_000_000
+    assert not at.error and not _analyze_button(at).disabled  # outside training range is a warning, not a block
+    assert [w.value for w in at.warning] == [amounts.OUT_OF_TRAINING_WARNING]
+    _analyze_button(at).click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    # the warning is shown with the risk assessment as well as under the input
+    assert [w.value for w in at.warning] == [amounts.OUT_OF_TRAINING_WARNING] * 2
+    saved = repo.list_analyses(user.id, sort="Newest first").iloc[0]
+    assert saved["amount"] == 5_000_000
+    assert any(n["body"] == amounts.OUT_OF_TRAINING_WARNING for n in repo.list_notes(user.id, saved["id"]))
+    # the score is the unmodified model's output for exactly these inputs: no clipping, no generated features
+    row = pd.DataFrame([{"Amount": 5_000_000.0, **{f"V{i}": 0.0 for i in range(1, 29)}}])[model.raw_columns]
+    assert saved["probability"] == pytest.approx(float(score_frame(model, row)["probability"].iloc[0]))
+    assert model.fingerprint == "a3937118e023"
+
+
+def test_demo_transactions_score_exactly_as_before(signed_in, model):
+    from services.demo import demo_transactions
+    from services.inference import score_frame
+
+    user, token = signed_in
+    at = _run(token, "analyze")
+    for demo in demo_transactions(model):
+        assert check_amount(demo.features["Amount"], load_profile(model.fingerprint)).status in ("ok", "rare")
+        next(b for b in at.button if b.key == f"az-demo-{demo.key}").click().run()
+        assert not at.exception, [e.value for e in at.exception]
+        assert not at.warning  # demo rows are inside the training range
+        saved = repo.list_analyses(user.id, sort="Newest first").iloc[0]
+        expected = score_frame(model, pd.DataFrame([demo.features])[model.raw_columns]).iloc[0]
+        assert saved["probability"] == pytest.approx(float(expected["probability"]))
+        assert bool(saved["flagged"]) == bool(expected["flagged"])
 
 
 def test_bank_imports_on_the_page_never_create_analyses(signed_in):

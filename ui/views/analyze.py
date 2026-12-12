@@ -14,7 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from services import repository as repo
-from services.amounts import AmountProfile, check_amount, load_profile
+from services.amounts import DEMO_PRESETS, INPUT_MAX, INPUT_MIN, PRESET_NOTE, AmountProfile, check_amount, indian, load_profile
 from services.demo import DemoTransaction, demo_transactions
 from services.inference import explain_row, guidance, score_frame
 from services.inputs import parse_components
@@ -78,10 +78,6 @@ def _apply_preset(presets: dict[str, float]) -> None:
     st.session_state["az_preset"] = None  # a preset is a one-shot fill, not a mode
 
 
-def _preset_label(preset) -> str:
-    return f"{preset.label} · {preset.amount:,.2f}"
-
-
 # ---------- demo mode ----------
 
 def _demo_strip(model) -> None:
@@ -113,24 +109,24 @@ def _component_editor(names: list[str], key: str) -> list[float]:
 
 
 def _amount(profile: AmountProfile | None):
-    """Amount entry: free manual input plus quick-select presets from the training distribution. Returns the range check."""
-    help_text = "Transaction amount from the dataset schema. The source data does not specify a currency."
+    """Amount entry: free manual input plus illustrative quick-select presets. Returns the amount check."""
+    help_text = (f"Accepted input: {indian(INPUT_MIN, 0)} to {indian(INPUT_MAX, 0)}. "
+                 "The source data does not specify a currency.")
     if profile:
-        help_text += (f" Training range {profile.minimum:,.2f}–{profile.maximum:,.2f}; median {profile.median:,.2f}; "
-                      f"99% of training amounts are at most {profile.p99:,.2f}.")
-    # No min/max on the widget: out-of-range values are kept exactly as typed and explained below, never clipped.
+        help_text += (f" Training range {indian(profile.minimum)}–{indian(profile.maximum)}; median {indian(profile.median)}; "
+                      f"99% of training amounts are at most {indian(profile.p99)}.")
+    # No min/max on the widget: values are kept exactly as typed and explained below, never clipped.
     st.number_input("Amount", step=1.0, format="%.2f", key="az_amount", help=help_text)
-    if profile and profile.presets:
-        presets = {_preset_label(p): p.amount for p in profile.presets}
-        st.pills("Quick amounts", list(presets), key="az_preset", on_change=_apply_preset, args=(presets,),
-                 help="Percentiles of Amount on the model's training data: " +
-                      ", ".join(f"{p.label} = {p.basis}" for p in profile.presets) + ".")
-        st.caption(f"Supported range {profile.minimum:,.2f} – {profile.maximum:,.2f} (from {profile.rows:,} training transactions; "
-                   f"median {profile.median:,.2f}). Currency not specified by the dataset.")
+    presets = {p.label: p.amount for p in DEMO_PRESETS}
+    st.pills("Quick amounts", list(presets), key="az_preset", on_change=_apply_preset, args=(presets,), help=PRESET_NOTE)
+    training = (f" The model was trained on amounts {indian(profile.minimum)} – {indian(profile.maximum)}; "
+                "higher amounts are scored with a reliability warning.") if profile else ""
+    st.caption(f"Accepted input {indian(INPUT_MIN, 0)} – {indian(INPUT_MAX, 0)}.{training} "
+               "₹ presets are illustrative demo inputs; the dataset does not specify a currency.")
     check = check_amount(st.session_state.get("az_amount"), profile)
-    if check.status in ("invalid", "out_of_range"):
+    if not check.can_score:
         st.error(check.message, icon=":material/error:")
-    elif check.status == "rare":
+    elif check.status in ("rare", "out_of_training"):
         st.warning(check.message, icon=":material/warning:")
     return check
 
@@ -211,11 +207,14 @@ def _run(model, profile: AmountProfile | None = None) -> None:
         analysis_id = repo.create_analysis(user().id, item)
         if demo:  # record provenance on the saved analysis so it is never mistaken for live activity
             repo.add_note(user().id, analysis_id, f"{demo.provenance}. Loaded from Demo mode.")
+        if check.out_of_training:  # keep the reliability caveat with the saved alert, not only on this page
+            repo.add_note(user().id, analysis_id, check.message)
         save_error = None
     except Exception as exc:  # the result is still shown when persistence fails
         analysis_id, save_error = None, str(exc)
     st.session_state["az_result"] = {"item": item, "analysis_id": analysis_id, "save_error": save_error,
-                                     "demo": demo.key if demo else None, "signature": signature}
+                                     "demo": demo.key if demo else None, "signature": signature,
+                                     "amount_warning": check.message if check.out_of_training else None}
 
 
 # ---------- result ----------
@@ -237,6 +236,8 @@ def _result(model) -> None:
     demo = next((d for d in demo_transactions(model) if d.key == result.get("demo")), None)
     with card("az-result"):
         card_title("Risk assessment", f"{result['analysis_id'] or 'Not saved'} · {model.model_name} · model {model.fingerprint}")
+        if warning := result.get("amount_warning"):  # stays with the score it qualifies
+            st.warning(warning, icon=":material/warning:")
         gauge, facts = st.columns([1, 1.1], vertical_alignment="center", gap="medium")
         with gauge:
             charts.show(charts.risk_gauge(item.risk_score, item.risk_category, model.threshold_score, height=200), key="az_gauge")
