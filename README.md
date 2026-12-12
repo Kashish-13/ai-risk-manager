@@ -1,6 +1,20 @@
 # AI Risk Manager
 
-**AI-assisted credit-card fraud detection and investigation.** A trained XGBoost pipeline scores transactions, TreeSHAP explains each score, suspicious transactions become prioritized alerts, and analysts investigate them in cases with notes, verdicts, and a full audit trail. Every model metric shown comes from the saved held-out evaluation, never from hard-coded numbers.
+**AI-assisted credit-card fraud detection and investigation.**
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20the%20app-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://ai-risk-manager-kashish.streamlit.app/)
+[![GitHub Repository](https://img.shields.io/badge/GitHub-Kashish--13%2Fai--risk--manager-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Kashish-13/ai-risk-manager)
+
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-%E2%89%A51.63-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![XGBoost 2.1.4](https://img.shields.io/badge/XGBoost-2.1.4-1f5eff)](https://xgboost.readthedocs.io/)
+[![scikit-learn 1.8.0](https://img.shields.io/badge/scikit--learn-1.8.0-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
+[![Explainability: TreeSHAP](https://img.shields.io/badge/Explainability-TreeSHAP-0b9e98)](#the-five-sections)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
+**Live demo:** <https://ai-risk-manager-kashish.streamlit.app/> · **Source:** <https://github.com/Kashish-13/ai-risk-manager>
+
+A trained XGBoost pipeline scores transactions and TreeSHAP explains each score. Suspicious transactions become prioritized alerts, and analysts investigate them in cases with notes, verdicts, and a full audit trail. Every model metric shown comes from the saved held-out evaluation, never from hard-coded numbers.
 
  
  AI-powered credit card fraud detection and investigation platform built with Python, XGBoost, TreeSHAP, and Streamlit, featuring real-time risk scoring, explainable AI, batch analysis, fraud alerts, and case management.
@@ -15,9 +29,19 @@ Transaction → AI risk score → Explanation → Fraud alert → Investigation 
 
 **Problem:** credit-card transaction fraud detection and risk scoring (Razorpay Buildathon, AI Risk Manager track: build a working detector for a class of financial loss and measure precision and recall on a held-out test set).
 
+**Contents:** [Try it](#try-it) · [Held-out results](#held-out-results) · [Product interface](#product-interface) · [Application Preview](#application-preview) · [The five sections](#the-five-sections) · [Demo mode](#demo-mode) · [Architecture](#architecture) · [ML pipeline](#machine-learning-pipeline) · [Run locally](#run-locally) · [Limitations](#limitations)
+
+## Try it
+
+1. Open the **[live demo](https://ai-risk-manager-kashish.streamlit.app/)**, hosted on Streamlit Community Cloud.
+2. Choose **Create an account** — accounts are local to the demo; no real details are needed.
+3. Go to **Analyze Transaction → Demo mode** and pick a prepared transaction, or **Batch Analysis → Score demo batch**.
+
+> The live demo's storage is ephemeral: accounts and saved work reset whenever the app restarts.
+
 ## Held-out results
 
-Measured once on 56,962 test transactions the model never saw (99 fraud, 0.17%) at the validation-selected threshold 0.9378:
+Measured once on 56,962 test transactions the model never saw (99 fraud, 0.17%) at the validation-selected threshold **0.9378**, using model fingerprint **`a3937118e023`** (SHA-256 prefix of `models/final_model.joblib`):
 
 | Precision | Recall (fraud caught) | F1 | PR-AUC | ROC-AUC | Confusion matrix |
 |---:|---:|---:|---:|---:|---|
@@ -25,11 +49,41 @@ Measured once on 56,962 test transactions the model never saw (99 fraud, 0.17%) 
 
 Accuracy is deliberately not reported as a headline: calling every transaction legitimate would be 99.83% accurate and catch no fraud. The app explains this on the Model Insights page.
 
+## Product interface
+
+A five-section fintech interface built in Streamlit with a custom design system (`ui/theme.py`).
+
+| Element | Design |
+|---|---|
+| **Hero** | The Dashboard opens with **"See Fraud Before It Happens."**, an **Analyze Transaction** call to action, and a product preview drawn only from real workspace and model figures. |
+| **Visual identity** | Deep-navy sidebar, navy-to-electric-blue page header bands, teal for model signals, and white elevated surfaces on a light blue-grey canvas. |
+| **Typography** | Plus Jakarta Sans headings and Inter body text at a 16 px base, with large display numbers for key metrics. |
+| **Analytics** | Key-metric tiles, a fraud-trend chart, a risk-distribution donut, model-performance meters, and a how-it-works workflow with live counts. |
+| **Fraud-risk visualization** | Risk gauge, risk bands always shown with text labels, TreeSHAP contribution charts with plain-language drivers, and a confusion matrix. |
+| **Navigation** | Five sidebar sections with in-page view switchers, a global search for alert, case, and batch IDs, and redirects from retired page links. Layouts reflow on narrower screens. |
+
+## Application Preview
+
+> **Screenshots to add.** The repository does not contain application screenshots yet. Capture them from the [live demo](https://ai-risk-manager-kashish.streamlit.app/), save them under `docs/screenshots/`, and replace each placeholder below with an image link.
+
+| Screen | Preview |
+|---|---|
+| **Dashboard** | _Placeholder — add `docs/screenshots/dashboard.png`_ |
+| **Transaction Analysis** | _Placeholder — add `docs/screenshots/analyze-transaction.png`_ |
+| **Fraud Alerts & Investigation** | _Placeholder — add `docs/screenshots/fraud-alerts-investigation.png`_ |
+| **Model Insights** | _Placeholder — add `docs/screenshots/model-insights.png`_ |
+
+**Evaluation figures already in the repository** (generated by the training pipeline, not app screenshots):
+
+| Confusion matrix (held-out test) | Precision–recall curve |
+|---|---|
+| ![Confusion matrix on the held-out test set](reports/figures/confusion_matrix.png) | ![Precision–recall curve](reports/figures/precision_recall_curve.png) |
+
 ## The five sections
 
 | Section | What it does |
 |---|---|
-| **Dashboard** | A hero section ("See Fraud Before It Happens.") with an Analyze Transaction call to action and a product preview drawn from real workspace and model figures; four key metrics (transactions analyzed, fraud detected, detection rate, pending alerts) linking to the matching records; fraud trend and risk distribution for 7D / 30D / 90D / All; a how-it-works workflow with live counts; suspicious transactions to review; a held-out model snapshot kept visibly separate from live workspace activity; a one-click **summary report (PDF)** and CSV exports. New workspaces get a "try the demo" starting point. |
+| **Dashboard** | The hero section; four key metrics (transactions analyzed, fraud detected, detection rate, pending alerts) linking to the matching records; fraud trend and risk distribution for 7D / 30D / 90D / All; recent fraud alerts; a held-out model-performance card kept visibly separate from live workspace activity; the how-it-works workflow; a one-click **summary report (PDF)** and CSV exports. New workspaces get a "try the demo" starting point. |
 | **Analyze Transaction** | Score one transaction from the real schema (Amount + V1–V28). Demo mode loads prepared rows in one click; values can also be pasted or edited individually instead of filling in 28 boxes. The result shows the fraud probability, risk band, model decision, a recommended next step, and a plain-language TreeSHAP explanation ("V14 raised the fraud risk strongly…") with the contribution chart. Flagged results become alerts automatically; any result can start an investigation. |
 | **Batch Analysis** | CSV upload with column and value validation (invalid rows are rejected with reasons, never imputed), a results table with suspicious rows highlighted, probability and risk band per row, CSV download, and previous batch runs. Flagged and high-risk rows join the alert queue with their explanations. A demo batch is available. |
 | **Fraud Alerts & Investigation** | **Alert queue:** alerts ranked by risk with priority, status, score and search filters, bulk actions, and a detail panel (score, recommendation, explanation, analyst verdict, notes, history). **Cases:** group alerts, set status (Open / Investigating / Escalated / Resolved), priority and assignee, add notes and evidence, record a verdict per transaction; a case cannot be resolved until every transaction has a verdict; a merged investigation timeline. **Audit trail:** every sign-in, analysis, review, case action, verdict, export and setting change, filterable and exportable. |
@@ -168,7 +222,7 @@ If `pytest` cannot create its temporary folder on Windows (`PermissionError` und
 
 ## Deployment (Streamlit Community Cloud)
 
-Create an app from this repository with main file `app.py`. No secrets are required. Storage there is ephemeral, so the SQLite database resets on restart — use it for demos only.
+The [live demo](https://ai-risk-manager-kashish.streamlit.app/) runs on **Streamlit Community Cloud**. To deploy your own copy, create an app from this repository with main file `app.py`; no secrets are required. Storage there is ephemeral, so the SQLite database resets on restart — use it for demos only.
 
 ## Repository structure
 

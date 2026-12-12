@@ -473,6 +473,9 @@ button[kind="tertiary"], button[data-testid="stBaseButton-tertiary"] {{ box-shad
 [data-testid="stMain"] button[data-variant="segmented_control"][aria-checked="true"] {{ background:var(--navy) !important; color:#fff !important;
   box-shadow:0 8px 18px -10px rgba(11,23,54,.8); }}
 [data-testid="stMain"] button[data-variant="segmented_control"][aria-checked="true"] p {{ color:#fff; }}
+[data-testid="stMain"] [data-testid="stButtonGroup"]:not(:has(button[data-variant="segmented_control"])) > div {{
+  background:transparent; box-shadow:none; border:0; padding:0; }}
+[data-testid="stMain"] [data-testid="stBaseButton-primary"]:disabled {{ background:var(--muted-bg); color:var(--text-3); box-shadow:none; }}
 div[role="dialog"] {{ border-radius:20px !important; box-shadow:var(--shadow-lg) !important; }}
 [data-testid="stToast"] {{ border-radius:14px; box-shadow:var(--shadow-lg); }}
 [data-testid="stAlertContainer"] {{ border-radius:14px; }}

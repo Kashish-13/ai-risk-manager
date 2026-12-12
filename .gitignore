@@ -22,6 +22,7 @@ models/*
 !models/demo_samples.json
 !models/demo_transactions.json
 !models/demo_batch.csv.gz
+!models/amount_profile.json
 reports/figures/*
 !reports/figures/.gitkeep
 !reports/figures/confusion_matrix.png

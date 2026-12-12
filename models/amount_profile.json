@@ -1,0 +1,55 @@
+{
+  "description": "Amount distribution of the training split, used for input presets and range checks. Currency is not specified by the dataset.",
+  "generated_at": "2026-12-12T15:26:23+00:00",
+  "model_fingerprint": "a3937118e023",
+  "source": "training split only (reproduced seed-42, duplicate-group-aware split)",
+  "rows": 170883,
+  "min": 0.0,
+  "max": 25691.16,
+  "mean": 88.42,
+  "zero_share": 0.006449,
+  "percentiles": {
+    "1": 0.12,
+    "5": 0.92,
+    "10": 1.0,
+    "25": 5.49,
+    "50": 21.99,
+    "75": 76.88,
+    "90": 203.0,
+    "95": 365.34,
+    "99": 1017.01,
+    "99.9": 3002.04
+  },
+  "presets": [
+    {
+      "label": "Small",
+      "basis": "25th percentile",
+      "percentile": 25,
+      "amount": 5.49
+    },
+    {
+      "label": "Typical",
+      "basis": "Median",
+      "percentile": 50,
+      "amount": 21.99
+    },
+    {
+      "label": "Above typical",
+      "basis": "75th percentile",
+      "percentile": 75,
+      "amount": 76.88
+    },
+    {
+      "label": "Large",
+      "basis": "95th percentile",
+      "percentile": 95,
+      "amount": 365.34
+    },
+    {
+      "label": "Very large",
+      "basis": "99th percentile",
+      "percentile": 99,
+      "amount": 1017.01
+    }
+  ]
+}

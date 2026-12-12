@@ -14,10 +14,11 @@ import pandas as pd
 import streamlit as st
 
 from services import repository as repo
+from services.amounts import AmountProfile, check_amount, load_profile
 from services.demo import DemoTransaction, demo_transactions
 from services.inference import explain_row, guidance, score_frame
 from services.inputs import parse_components
-from ui import charts
+from ui import bank_panel, charts
 from ui.alert_panel import create_case_dialog
 from ui.components import card, card_title, empty_state, html, note, page_header, panel, plain_explanation, probability, risk_badge
 from ui.nav import open_alerts
@@ -70,6 +71,17 @@ def _apply_paste() -> None:
     st.session_state.pop("az_paste_error", None)
 
 
+def _apply_preset(presets: dict[str, float]) -> None:
+    choice = st.session_state.get("az_preset")
+    if choice in presets:
+        st.session_state["az_amount"] = presets[choice]
+    st.session_state["az_preset"] = None  # a preset is a one-shot fill, not a mode
+
+
+def _preset_label(preset) -> str:
+    return f"{preset.label} · {preset.amount:,.2f}"
+
+
 # ---------- demo mode ----------
 
 def _demo_strip(model) -> None:
@@ -100,11 +112,33 @@ def _component_editor(names: list[str], key: str) -> list[float]:
     return [float(v) if pd.notna(v) else float("nan") for v in edited["Value"]]
 
 
-def _inputs(model) -> bool:
+def _amount(profile: AmountProfile | None):
+    """Amount entry: free manual input plus quick-select presets from the training distribution. Returns the range check."""
+    help_text = "Transaction amount from the dataset schema. The source data does not specify a currency."
+    if profile:
+        help_text += (f" Training range {profile.minimum:,.2f}–{profile.maximum:,.2f}; median {profile.median:,.2f}; "
+                      f"99% of training amounts are at most {profile.p99:,.2f}.")
+    # No min/max on the widget: out-of-range values are kept exactly as typed and explained below, never clipped.
+    st.number_input("Amount", step=1.0, format="%.2f", key="az_amount", help=help_text)
+    if profile and profile.presets:
+        presets = {_preset_label(p): p.amount for p in profile.presets}
+        st.pills("Quick amounts", list(presets), key="az_preset", on_change=_apply_preset, args=(presets,),
+                 help="Percentiles of Amount on the model's training data: " +
+                      ", ".join(f"{p.label} = {p.basis}" for p in profile.presets) + ".")
+        st.caption(f"Supported range {profile.minimum:,.2f} – {profile.maximum:,.2f} (from {profile.rows:,} training transactions; "
+                   f"median {profile.median:,.2f}). Currency not specified by the dataset.")
+    check = check_amount(st.session_state.get("az_amount"), profile)
+    if check.status in ("invalid", "out_of_range"):
+        st.error(check.message, icon=":material/error:")
+    elif check.status == "rare":
+        st.warning(check.message, icon=":material/warning:")
+    return check
+
+
+def _inputs(model, profile: AmountProfile | None) -> bool:
     with panel("az-inputs"):
         card_title("Transaction details", "The model's input schema: Amount plus 28 anonymized components (V1–V28)")
-        st.number_input("Amount", min_value=0.0, max_value=1e9, step=1.0, format="%.2f", key="az_amount",
-                        help="Transaction amount from the dataset schema. The source data does not specify a currency.")
+        check = _amount(profile)
         st.caption("V1–V28 are the dataset's anonymized PCA components — load a demo above or paste a row's values.")
         with st.expander("Paste V1–V28 values", icon=":material/content_paste:"):
             st.text_area("Values", key="az_paste", height=80, label_visibility="collapsed",
@@ -125,7 +159,8 @@ def _inputs(model) -> bool:
             if demo:
                 st.caption(f"Loaded: {demo.title} — {demo.provenance}.")
         run, reset = st.columns([2.2, 1], gap="small")
-        clicked = run.button("Analyze transaction", type="primary", icon=":material/query_stats:", width="stretch")
+        clicked = run.button("Analyze transaction", type="primary", icon=":material/query_stats:", width="stretch",
+                             disabled=not check.can_score)
         reset.button("Reset", icon=":material/restart_alt:", width="stretch", on_click=_reset)
     return clicked or st.session_state.pop("az_run", False)
 
@@ -143,11 +178,15 @@ def _current_demo(model) -> DemoTransaction | None:
     return demo if same else None
 
 
-def _run(model) -> None:
+def _run(model, profile: AmountProfile | None = None) -> None:
     values = {"Amount": st.session_state.get("az_amount"), **dict(zip(V_NAMES, st.session_state["az_v"]))}
     invalid = [name for name, value in values.items() if value is None or not math.isfinite(float(value))]
     if invalid:
         st.session_state["az_result"] = {"error": f"Enter a numeric value for: {', '.join(invalid)}."}
+        return
+    check = check_amount(values["Amount"], profile)
+    if not check.can_score:  # the button is disabled too; this also covers runs triggered another way
+        st.session_state["az_result"] = {"error": check.message}
         return
     signature = tuple(float(values[name]) for name in model.raw_columns)
     previous = st.session_state.get("az_result") or {}
@@ -254,17 +293,23 @@ def _actions(result: dict, item: repo.ScoredTransaction) -> None:
 
 def render() -> None:
     model = bundle()
+    profile = load_profile(model.fingerprint)
     _init()
-    page_header("Analyze Transaction", "Score one transaction, see exactly why it looks risky, and send it for investigation.",
-                icon="query_stats", eyebrow="Real-time scoring", steps=(0, 1, 2))
+    (action,) = page_header("Analyze Transaction", "Score one transaction, see exactly why it looks risky, and send it for investigation.",
+                            icon="query_stats", eyebrow="Real-time scoring", steps=(0, 1, 2), actions=[1.9])
+    with action:
+        if st.button("Connect Bank Account", icon=":material/account_balance:", width="stretch", key="bank-connect",
+                     help="Sandbox demo: fictional banks and synthetic transactions. Never asks for passwords, OTPs or PINs."):
+            bank_panel.open_connect()
     _demo_strip(model)
     left, right = st.columns([1, 1.15], gap="large")
     with left:
-        submitted = _inputs(model)
+        submitted = _inputs(model, profile)
     if submitted:
-        _run(model)
+        _run(model, profile)
     with right:
         _result(model)
     note("The risk score is the model's fraud probability × 100, used for ranking and risk bands (Low < 30, Medium < 60, High < 80, "
          "Critical ≥ 80). It is not a calibrated likelihood. The flag decision uses a separate threshold chosen on validation data. "
          "Recommendations support analyst judgement; nothing is approved or blocked automatically.", "How to read this.")
+    bank_panel.render()
