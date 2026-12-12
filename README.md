@@ -2,6 +2,12 @@
 
 **AI-assisted credit-card fraud detection and investigation.** A trained XGBoost pipeline scores transactions, TreeSHAP explains each score, suspicious transactions become prioritized alerts, and analysts investigate them in cases with notes, verdicts, and a full audit trail. Every model metric shown comes from the saved held-out evaluation, never from hard-coded numbers.
 
+ 
+ AI-powered credit card fraud detection and investigation platform built with Python, XGBoost, TreeSHAP, and Streamlit, featuring real-time risk scoring, explainable AI, batch analysis, fraud alerts, and case management.
+
+Live Demo: https://ai-risk-manager-kashish.streamlit.app/
+
+
 ```text
 Transaction → AI risk score → Explanation → Fraud alert → Investigation → Resolution
 ```
