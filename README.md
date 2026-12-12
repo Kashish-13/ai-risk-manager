@@ -2,9 +2,6 @@
 
 **AI-assisted credit-card fraud detection and investigation.**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20the%20app-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://ai-risk-manager-kashish.streamlit.app/)
-[![GitHub Repository](https://img.shields.io/badge/GitHub-Kashish--13%2Fai--risk--manager-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Kashish-13/ai-risk-manager)
-
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-%E2%89%A51.63-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![XGBoost 2.1.4](https://img.shields.io/badge/XGBoost-2.1.4-1f5eff)](https://xgboost.readthedocs.io/)
