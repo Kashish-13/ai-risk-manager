@@ -9,15 +9,15 @@ from services import audit
 from services import repository as repo
 from services.reports import to_csv_bytes
 from ui import charts
-from ui.components import Metric, card, card_title, empty_state, local_time, metric_strip, note, page_header, table_height, utc_day_bounds
+from ui.components import Metric, card, card_title, empty_state, local_time, metric_strip, note, table_height, utc_day_bounds
 from ui.state import user
 
 SCOPES = {"My actions and my cases": False, "Only my actions": True}
 
 
-def render() -> None:
+def body() -> None:
+    """The audit-trail view of Fraud Alerts & Investigation."""
     me = user()
-    page_header("Audit Trail", "A permanent record of sign-ins, analyses, alert and case actions, exports, and settings changes.")
     with card("au-filters"):
         a, b, c, d = st.columns([1.2, 1.8, 1.2, 1.2])
         search = a.text_input("Record ID or detail", placeholder="AN-…, CS-…, BT-…", key="au_search")

@@ -1,9 +1,12 @@
-"""Design system: semantic tokens, global CSS, and the Plotly chart style for light and dark modes.
+"""Design system: semantic tokens, global CSS, and the Plotly chart style.
+
+The product ships one light theme (see .streamlit/config.toml). A dark palette is kept only so
+the page stays legible if a viewer forces Streamlit's built-in dark mode from its menu.
 
 Composition rules
 - The canvas is the page. Content is grouped into *sections* (a hairline rule and a title),
   not boxes. Bordered *panels* are reserved for drawers, action rails, and forms.
-- One accent (blue-violet) marks interaction and selection; risk colours mark risk only,
+- One accent (blue) marks interaction and selection; risk colours mark risk only,
   and are always paired with a text label.
 - Every colour comes from the tokens below; text/background pairs meet WCAG AA (≥ 4.5:1).
 
@@ -17,36 +20,36 @@ import streamlit as st
 PALETTES = {
     "light": {
         # surfaces
-        "bg": "#ffffff", "surface": "#ffffff", "surface_2": "#f7f8fa", "panel": "#fbfbfc", "muted_bg": "#f1f3f6",
-        "border": "#e6e8ec", "border_strong": "#d5d9e0", "grid": "#eff1f4",
+        "bg": "#ffffff", "surface": "#ffffff", "surface_2": "#f7f9fb", "panel": "#fbfcfd", "muted_bg": "#f1f4f8",
+        "border": "#e4e8ee", "border_strong": "#d3d9e2", "grid": "#eef1f5",
         # text
-        "text": "#1a1f36", "text_2": "#4f566b", "text_3": "#667085",
+        "text": "#0f1b33", "text_2": "#475467", "text_3": "#667085",
         # accent
-        "accent": "#5b50d6", "accent_soft": "#efedfd", "accent_ink": "#4338b8", "focus": "rgba(91,80,214,.28)",
-        "shadow": "0 1px 2px rgba(26,31,54,.05)", "shadow_lg": "0 12px 32px rgba(26,31,54,.12), 0 2px 6px rgba(26,31,54,.06)",
+        "accent": "#2563eb", "accent_soft": "#eaf1fe", "accent_ink": "#1d4ed8", "focus": "rgba(37,99,235,.25)",
+        "shadow": "0 1px 2px rgba(15,27,51,.05)", "shadow_lg": "0 12px 32px rgba(15,27,51,.12), 0 2px 6px rgba(15,27,51,.06)",
         # navigation chrome
-        "nav_bg": "#f7f8fa", "nav_text": "#3c4257", "nav_icon": "#7a8194", "nav_hover": "#eceef2", "nav_active": "#e9e7fb",
+        "nav_bg": "#f7f9fb", "nav_text": "#33405a", "nav_icon": "#7a8499", "nav_hover": "#ebeff5", "nav_active": "#e6eefd",
         # risk: solid (marks), ink (text on tint), bg (tint)
         "risk": {"LOW": "#1a7f4b", "MEDIUM": "#c48a1c", "HIGH": "#d4631c", "CRITICAL": "#c9344b"},
         "risk_ink": {"LOW": "#146c3f", "MEDIUM": "#7d5200", "HIGH": "#a0430b", "CRITICAL": "#a8233a"},
         "risk_bg": {"LOW": "#e6f5ec", "MEDIUM": "#fcf1d6", "HIGH": "#fdebde", "CRITICAL": "#fce8eb"},
-        "contrib_pos": "#c9344b", "contrib_neg": "#5b50d6",
-        "seq": ["#f1f0fd", "#d3cff8", "#a69ff0", "#776ce2", "#4338b8"],
-        "series": ["#5b50d6", "#0e9fb8", "#c48a1c", "#1a7f4b", "#c9344b", "#8792a2"],
+        "contrib_pos": "#c9344b", "contrib_neg": "#0e8a9e",
+        "seq": ["#eef4ff", "#c9dafc", "#93b4f6", "#4f83ea", "#1d4ed8"],
+        "series": ["#2563eb", "#0e8a9e", "#c48a1c", "#1a7f4b", "#c9344b", "#8792a2"],
     },
     "dark": {
         "bg": "#0f1219", "surface": "#151922", "surface_2": "#131720", "panel": "#151922", "muted_bg": "#1b202b",
         "border": "#262c38", "border_strong": "#353c4a", "grid": "#1d222c",
         "text": "#e6e8ee", "text_2": "#a8afbd", "text_3": "#8a93a3",
-        "accent": "#8b82f2", "accent_soft": "#25224a", "accent_ink": "#bdb7fa", "focus": "rgba(139,130,242,.35)",
+        "accent": "#6b9bf5", "accent_soft": "#18264a", "accent_ink": "#a9c4fa", "focus": "rgba(107,155,245,.35)",
         "shadow": "0 1px 2px rgba(0,0,0,.35)", "shadow_lg": "0 16px 40px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.35)",
-        "nav_bg": "#0b0e14", "nav_text": "#c3c8d4", "nav_icon": "#7d8597", "nav_hover": "#161a23", "nav_active": "#1e1c3a",
+        "nav_bg": "#0b0e14", "nav_text": "#c3c8d4", "nav_icon": "#7d8597", "nav_hover": "#161a23", "nav_active": "#17233f",
         "risk": {"LOW": "#3fb37a", "MEDIUM": "#d6a536", "HIGH": "#e8803f", "CRITICAL": "#ef5d72"},
         "risk_ink": {"LOW": "#7fdcaa", "MEDIUM": "#f0c869", "HIGH": "#f6a776", "CRITICAL": "#f8a0ad"},
         "risk_bg": {"LOW": "#12281d", "MEDIUM": "#2b2311", "HIGH": "#2f1d12", "CRITICAL": "#331820"},
-        "contrib_pos": "#ef5d72", "contrib_neg": "#8b82f2",
-        "seq": ["#1b1a33", "#2c2860", "#463f9a", "#6c62d6", "#bdb7fa"],
-        "series": ["#8b82f2", "#3cc4d9", "#d6a536", "#3fb37a", "#ef5d72", "#8a93a3"],
+        "contrib_pos": "#ef5d72", "contrib_neg": "#3cc4d9",
+        "seq": ["#14203a", "#1f3a6e", "#2f5bb0", "#4f83ea", "#a9c4fa"],
+        "series": ["#6b9bf5", "#3cc4d9", "#d6a536", "#3fb37a", "#ef5d72", "#8a93a3"],
     },
 }
 
@@ -134,6 +137,7 @@ a {{ color:var(--accent-ink); }}
 /* ---------- Top bar & page header ---------- */
 div[class*="st-key-topbar"] {{ border-bottom:1px solid var(--border); padding:2px 0 10px; margin-bottom:6px; }}
 div[class*="st-key-topbar"] [data-testid="stTextInput"] input {{ height:34px; }}
+div[class*="st-key-topbar"] [data-testid="InputInstructions"] {{ display:none; }}
 .airm-crumbs {{ color:var(--text-3); font-size:13px; display:flex; align-items:center; gap:6px; }}
 .airm-crumbs b {{ color:var(--text); font-weight:600; }}
 .airm-crumbs .sep {{ color:var(--border-strong); }}
@@ -144,7 +148,8 @@ div[class*="st-key-topbar"] [data-testid="stTextInput"] input {{ height:34px; }}
 .airm-divider {{ height:1px; background:var(--border); margin:0; }}
 
 /* ---------- Sections (ruled, not boxed) & panels ---------- */
-[data-testid="stMain"] .stMarkdown:has(.airm-page-head, .airm-card-title, .airm-section, .airm-kpi-label) div {{ margin-bottom:0 !important; }}
+[data-testid="stMain"] .stMarkdown:has(.airm-page-head, .airm-card-title, .airm-section, .airm-kpi-label, .airm-flow, .airm-explain-grid,
+  .airm-demo-meta, .airm-result) div {{ margin-bottom:0 !important; }}
 div[class*="st-key-card-"] {{ border-top:1px solid var(--border); padding-top:16px; gap:.6rem; }}
 div[class*="st-key-panel-"] {{ background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px 20px; gap:.7rem; }}
 .airm-card-title {{ font-size:14px; font-weight:600; color:var(--text); margin:0; letter-spacing:-.005em; }}
@@ -182,6 +187,43 @@ div[class*="st-key-kpistrip-"] .stButton button:hover {{ text-decoration:underli
   .airm-strip {{ grid-template-columns:repeat(min(var(--cols),3), minmax(0,1fr)); }}
   .airm-metric:nth-child(4) {{ border-left:0; padding-left:2px; }} .airm-metric:nth-child(n+4) {{ border-top:1px solid var(--border); }}
 }}
+
+/* ---------- Workflow steps (where this page sits in the fraud workflow) ---------- */
+.airm-flow {{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:6px 0 2px; }}
+.airm-flow-step {{ display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:500; color:var(--text-3);
+  padding:3px 10px 3px 8px; border-radius:999px; border:1px solid var(--border); background:var(--surface); white-space:nowrap; }}
+.airm-flow-step .airm-icon {{ font-size:15px; }}
+.airm-flow-step.on {{ color:var(--accent-ink); background:var(--accent-soft); border-color:transparent; font-weight:600; }}
+.airm-flow-arrow {{ color:var(--border-strong); font-size:12px; }}
+
+/* ---------- Plain-language metric explainers ---------- */
+.airm-explain-grid {{ display:grid; grid-template-columns:repeat(var(--cols), minmax(0,1fr)); border-top:1px solid var(--border);
+  border-bottom:1px solid var(--border); margin:2px 0 6px; }}
+.airm-explain {{ padding:14px 18px 14px; border-left:1px solid var(--border); min-width:0; }}
+.airm-explain:first-child {{ border-left:0; padding-left:2px; }}
+.airm-explain .label {{ font-size:12.5px; color:var(--text-2); font-weight:500; }}
+.airm-explain .value {{ font-size:22px; font-weight:600; color:var(--text); margin-top:3px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }}
+.airm-explain p {{ font-size:12.5px; color:var(--text-3); margin:4px 0 0; line-height:1.5; }}
+@media (max-width: 1100px) {{ .airm-explain-grid {{ grid-template-columns:repeat(min(var(--cols),3), minmax(0,1fr)); }} }}
+
+/* ---------- Demo scenarios ---------- */
+div[class*="st-key-demo-"] .stButton button {{ height:auto; min-height:0; padding:10px 12px; justify-content:flex-start; text-align:left;
+  white-space:normal; line-height:1.35; border-radius:10px; }}
+div[class*="st-key-demo-"] .stButton button p {{ font-size:13px; font-weight:600; }}
+.airm-demo-meta {{ font-size:11.5px; color:var(--text-3); margin:4px 2px 0; line-height:1.45; }}
+.airm-demo-meta b {{ font-weight:600; }}
+
+/* ---------- Risk result header ---------- */
+.airm-result {{ display:flex; align-items:flex-end; gap:22px; flex-wrap:wrap; margin:4px 0 2px; }}
+.airm-result .score {{ font-size:44px; font-weight:650; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; }}
+.airm-result .score small {{ font-size:16px; color:var(--text-3); font-weight:500; margin-left:4px; letter-spacing:0; }}
+.airm-result .facts {{ display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--text-2); }}
+.airm-result .facts b {{ color:var(--text); font-weight:600; }}
+.airm-why {{ margin:4px 0 0; padding:0; list-style:none; }}
+.airm-why li {{ display:flex; gap:10px; align-items:baseline; padding:7px 0; border-bottom:1px solid var(--border); font-size:13.5px; color:var(--text-2); }}
+.airm-why li:last-child {{ border-bottom:0; }}
+.airm-why li b {{ color:var(--text); font-weight:600; }}
+.airm-why .dir {{ flex:none; width:8px; height:8px; border-radius:50%; margin-top:5px; }}
 
 /* ---------- Badges ---------- */
 .airm-badge {{ display:inline-flex; align-items:center; gap:6px; padding:1px 8px; border-radius:6px; font-size:12px;

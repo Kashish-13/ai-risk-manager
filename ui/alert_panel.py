@@ -1,4 +1,4 @@
-"""Alert detail panel and case-creation dialog, shared by Alert Management and the Investigation Workspace."""
+"""Alert detail panel and case-creation dialog, shared by the alert queue, cases, and Analyze Transaction."""
 from __future__ import annotations
 
 from html import escape
@@ -10,7 +10,7 @@ from services import repository as repo
 from services.inference import guidance
 from services.settings import CASE_PRIORITIES, FEEDBACK_VERDICTS
 from ui import charts
-from ui.components import amount, empty_state, event_text, html, local_time, probability, risk_badge, status_badge, timeline
+from ui.components import amount, empty_state, event_text, html, local_time, plain_explanation, probability, risk_badge, status_badge, timeline
 from ui.nav import open_case
 from ui.theme import palette
 
@@ -109,8 +109,10 @@ def recommendation(category: str) -> None:
 
 def factors(record: dict, key: str, height: int = 260) -> None:
     if record["top_factors"]:
-        charts.show(charts.contribution_bars([tuple(f) for f in record["top_factors"]], height=height), key=key)
-        st.caption("TreeSHAP contributions saved when this transaction was scored — predictive influence, not causation.")
+        contributions = [tuple(f) for f in record["top_factors"]]
+        plain_explanation(contributions, limit=3)
+        charts.show(charts.contribution_bars(contributions, height=height), key=key)
+        st.caption("TreeSHAP contributions (log-odds) saved when this transaction was scored — predictive influence, not causation.")
     else:
         empty_state("account_tree", "No factor breakdown stored",
                     "Factors are stored when a transaction is scored in this version. Older batch rows hold model outputs only; "

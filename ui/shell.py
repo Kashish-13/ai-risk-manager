@@ -8,7 +8,8 @@ import streamlit as st
 
 from services.auth import User, revoke_session
 from ui.components import html
-from ui.nav import ITEMS, NAV_ITEMS, PAGES, go, open_alerts, open_case
+from ui.nav import PAGES, go, open_alerts, open_case
+from ui.routes import ITEMS, NAV_ITEMS
 
 
 def sign_out(user_id: int | None) -> None:
@@ -32,12 +33,11 @@ def logout_dialog(user_id: int) -> None:
 def render_sidebar(current: str, user: User, pending: int = 0) -> None:
     with st.sidebar:
         html('<div class="airm-brand"><div class="airm-brand-mark"></div><div><div class="airm-brand-name">AI Risk Manager</div>'
-             '<div class="airm-brand-sub">Fraud operations</div></div></div>')
-        group = None
+             '<div class="airm-brand-sub">Fraud detection &amp; investigation</div></div></div>')
+        html('<div class="airm-nav-label">Workspace</div>')
         for item in NAV_ITEMS:
-            if item.group != group:
-                group = item.group
-                html(f'<div class="airm-nav-label">{escape(group)}</div>')
+            if not item.in_sidebar:
+                continue
             if item.key == current:
                 html(f'<div class="airm-nav-active"><span class="airm-icon">{item.icon}</span>'
                      f'<span class="airm-nav-text">{escape(item.label)}</span></div>')
@@ -45,7 +45,7 @@ def render_sidebar(current: str, user: User, pending: int = 0) -> None:
                 # st.page_link cannot hold markup, so the pending count is drawn by CSS on this keyed wrapper.
                 with st.container(key="navlink-alerts"):
                     st.page_link(PAGES[item.key], label=item.label, icon=f":material/{item.icon}:", width="stretch")
-                html(f'<style>.st-key-navlink-alerts a:after {{ content:"{pending:,}"; position:absolute; right:10px; top:50%; '
+                html(f'<style>.st-key-navlink-alerts a::after {{ content:"{pending:,}"; position:absolute; right:10px; top:50%; '
                      'transform:translateY(-50%); background:var(--risk-critical-bg); color:var(--risk-critical-ink); border-radius:999px; '
                      'font-size:11px; padding:0 7px; line-height:18px; font-weight:600; }}</style>')
             else:
@@ -63,7 +63,7 @@ def render_topbar(current: str, user: User, pending: int) -> None:
     item = ITEMS[current]
     with st.container(key="topbar"):
         crumbs, search, bell, profile = st.columns([5.0, 2.9, 1.25, 0.5], vertical_alignment="center", gap="small")
-        crumbs.markdown(f'<div class="airm-crumbs">{escape(item.group.title())}<span class="sep">/</span><b>{escape(item.title)}</b></div>',
+        crumbs.markdown(f'<div class="airm-crumbs">AI Risk Manager<span class="sep">/</span><b>{escape(item.title)}</b></div>',
                         unsafe_allow_html=True)
         with search:
             with st.form("global-search", clear_on_submit=True, border=False, enter_to_submit=True):
@@ -81,7 +81,7 @@ def render_topbar(current: str, user: User, pending: int) -> None:
                     st.toast("Enter an ID such as AN-7K2Q9XBD, CS-4M8T2QWE, or BT-9XK3LP2A.")
         label = f"{pending:,} pending" if pending else "Queue clear"
         if bell.button(label, icon=":material/notifications_active:" if pending else ":material/notifications:", type="tertiary",
-                       help="Alerts awaiting review in Alert Management", key="tb-bell"):
+                       help="Alerts awaiting review in the alert queue", key="tb-bell"):
             open_alerts(statuses=["Pending"])
         open_logout = False
         with profile.popover(user.initials, type="tertiary"):

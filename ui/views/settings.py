@@ -10,9 +10,8 @@ from services.reports import to_csv_bytes
 from services.settings import ROOT, SESSION_IDLE_MINUTES, SESSION_MAX_HOURS, database_path
 from ui.components import card, card_title, local_time, note, page_header
 from ui.state import user
-from ui.theme import mode
 
-LANDING_LABELS = {"overview": "Command Center", "alerts": "Alert Management", "investigation": "Investigation Workspace",
+LANDING_LABELS = {"overview": "Dashboard", "alerts": "Fraud alerts · alert queue", "investigation": "Fraud alerts · investigation cases",
                   "analyze": "Analyze Transaction"}
 EVENT_LABELS = {"login_success": "Signed in", "login_failed": "Failed sign-in attempt", "logout": "Signed out",
                 "password_changed": "Password changed", "account_created": "Account created",
@@ -31,7 +30,7 @@ def _clear_dialog(user_id: int) -> None:
         st.rerun()
     if confirm.button("Delete history", type="primary", width="stretch", disabled=typed.strip() != "CLEAR"):
         deleted = repo.clear_history(user_id)
-        for key in [k for k in st.session_state if str(k).startswith(("inv_", "al_", "cs_", "cc_", "tx_result", "bt_", "rp_"))]:
+        for key in [k for k in st.session_state if str(k).startswith(("inv_", "al_", "cs_", "ov_", "az_result", "bt_"))]:
             del st.session_state[key]
         st.session_state["settings_flash"] = f"Deleted {deleted:,} analyses and all batch runs."
         st.rerun()
@@ -103,11 +102,6 @@ def _preferences(me) -> None:
             auth.update_preferences(me.id, landing, queue)
             st.session_state["settings_flash"] = "Preferences saved."
             st.rerun()
-    with card("st-theme"):
-        card_title("Appearance", f"Current theme: {mode().title()}")
-        st.markdown("AI Risk Manager ships complete **light** and **dark** themes; charts and risk colours adapt to each. "
-                    "Switch from the **⋮ menu (top right) → Settings → Choose app theme**, where you can pick Light, Dark, or "
-                    "follow your system. Streamlit stores this choice in your browser.")
 
 
 def _db_location() -> str:

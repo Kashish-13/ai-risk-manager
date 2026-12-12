@@ -37,6 +37,52 @@ def page_header(title: str, subtitle: str, *, actions: list[float] | None = None
     return columns[1:]
 
 
+WORKFLOW = [("Transaction", "receipt_long"), ("AI risk score", "query_stats"), ("Explanation", "account_tree"),
+            ("Fraud alert", "notifications_active"), ("Investigation", "folder_managed"), ("Resolution", "task_alt")]
+
+
+def workflow(active: tuple[int, ...] = ()) -> None:
+    """The product's fraud workflow as a row of steps; `active` highlights the steps this page covers."""
+    parts = []
+    for index, (label, icon) in enumerate(WORKFLOW):
+        if index:
+            parts.append('<span class="airm-flow-arrow">→</span>')
+        parts.append(f'<span class="airm-flow-step{" on" if index in active else ""}"><span class="airm-icon">{icon}</span>{escape(label)}</span>')
+    html(f'<div class="airm-flow" aria-label="Fraud workflow">{"".join(parts)}</div>')
+
+
+def explainers(items: list[tuple[str, str, str]]) -> None:
+    """A ruled strip of (label, value, plain-language explanation) cells."""
+    cells = "".join(f'<div class="airm-explain"><div class="label">{escape(label)}</div><div class="value">{escape(value)}</div>'
+                    f'<p>{escape(text)}</p></div>' for label, value, text in items)
+    html(f'<div class="airm-explain-grid" style="--cols:{len(items)}">{cells}</div>')
+
+
+def _strength(value: float) -> str:
+    size = abs(value)
+    return "strongly" if size >= 2 else "noticeably" if size >= 0.75 else "slightly"
+
+
+def plain_explanation(factors: list[tuple[str, float]], *, limit: int = 4) -> None:
+    """The largest TreeSHAP contributions as plain sentences: which inputs pushed the score toward fraud or legitimate."""
+    p = palette()
+    toward_fraud = [f for f in factors if f[1] > 0]
+    toward_legit = [f for f in factors if f[1] < 0]
+    if not factors:
+        return
+    lead = toward_fraud[:3] if toward_fraud else toward_legit[:3]
+    names = ", ".join(escape(str(name)) for name, _ in lead)
+    summary = (f"The score is driven mainly by <b>{names}</b>, which pushed it toward fraud." if toward_fraud
+               else f"Every major input — <b>{names}</b> — pushed the score toward legitimate.")
+    items = []
+    for name, value in sorted(factors, key=lambda f: abs(f[1]), reverse=True)[:limit]:
+        up = value > 0
+        color = p["contrib_pos"] if up else p["contrib_neg"]
+        items.append(f'<li><span class="dir" style="background:{color}"></span><span><b>{escape(str(name))}</b> '
+                     f'{"raised" if up else "lowered"} the fraud risk {_strength(value)} ({value:+.2f})</span></li>')
+    html(f'<div style="font-size:13.5px;color:var(--text);margin:2px 0 4px">{summary}</div><ul class="airm-why">{"".join(items)}</ul>')
+
+
 def section(title: str, scope: str | None = None, model_scope: bool = False) -> None:
     chip = f'<span class="airm-scope{" model" if model_scope else ""}"><i></i>{escape(scope)}</span>' if scope else ""
     html(f'<div class="airm-section"><h3>{escape(title)}</h3>{chip}</div>')
