@@ -12,7 +12,6 @@ Live Demo: https://ai-risk-manager-kashish.streamlit.app/
 Transaction → AI risk score → Explanation → Fraud alert → Investigation → Resolution
 ```
 
-> A portfolio and decision-support prototype built on a public benchmark — not a production authorization engine, and not proof that any transaction is fraudulent.
 
 **Problem:** credit-card transaction fraud detection and risk scoring (Razorpay Buildathon, AI Risk Manager track: build a working detector for a class of financial loss and measure precision and recall on a held-out test set).
 
