@@ -12,9 +12,9 @@ _PANEL_CSS = """
 <style>
 [data-testid="stMainBlockContainer"] { max-width:1180px; padding-top:2.2rem; }
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] { display:none; }
-.airm-auth-panel { background:#111633; border-radius:16px; padding:36px 40px 30px; color:#c3c8dd; position:relative; overflow:hidden;
-  background-image:radial-gradient(120% 70% at 100% 0%, rgba(124,112,240,.28), transparent 60%),
-                   radial-gradient(90% 60% at 0% 100%, rgba(59,130,246,.14), transparent 65%); }
+.airm-auth-panel { background:#0f1b33; border-radius:16px; padding:36px 40px 30px; color:#c3c8dd; position:relative; overflow:hidden;
+  background-image:radial-gradient(120% 70% at 100% 0%, rgba(37,99,235,.30), transparent 60%),
+                   radial-gradient(90% 60% at 0% 100%, rgba(14,138,158,.16), transparent 65%); }
 .airm-auth-panel .airm-brand { padding:0; }
 .airm-auth-panel .airm-brand-name { color:#f4f5fb; }
 .airm-auth-panel .airm-brand-sub { color:#9aa1bd; }
@@ -28,7 +28,7 @@ _PANEL_CSS = """
 .airm-scale-legend span b { color:#e9ebf5; font-weight:600; display:block; font-size:11px; letter-spacing:.04em; }
 .airm-steps { margin-top:26px; border-top:1px solid rgba(255,255,255,.09); }
 .airm-step { display:flex; gap:14px; align-items:baseline; padding:13px 0; border-bottom:1px solid rgba(255,255,255,.07); }
-.airm-step-n { flex:none; width:18px; color:#a59df7; font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; }
+.airm-step-n { flex:none; width:18px; color:#8fb2f5; font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; }
 .airm-step b { color:#eef0f8; font-size:13.5px; font-weight:600; display:block; margin-bottom:2px; }
 .airm-step span { color:#9aa1bd; font-size:12.5px; }
 .airm-auth-foot { margin-top:22px; font-size:12px; color:#8a91ad; display:flex; justify-content:space-between; gap:12px; }

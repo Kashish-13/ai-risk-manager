@@ -46,7 +46,7 @@ else:
     page = st.navigation(list(nav.PAGES.values()), position="hidden")
 
     if st.session_state.pop("landing_redirect", False) and user.pref_landing_page != "overview":
-        st.switch_page(nav.PAGES[user.pref_landing_page])
+        nav.go(user.pref_landing_page)  # resolves preferences that name a page folded into another section
 
     current = nav.current_key(page)
     try:

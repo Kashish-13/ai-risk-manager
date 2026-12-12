@@ -1,4 +1,4 @@
-"""Threshold Simulator: what-if analysis of the decision threshold on the labeled held-out test set."""
+"""Threshold trade-off (Model Insights): what-if analysis of the decision threshold on the labeled held-out test set."""
 from __future__ import annotations
 
 from html import escape
@@ -9,7 +9,7 @@ import streamlit as st
 from services import repository as repo
 from services.evaluation import confusion_at, default_grid, threshold_sweep, tradeoff_summary
 from ui import charts
-from ui.components import card, card_title, empty_state, html, local_time, note, page_header, section, table_height
+from ui.components import card, card_title, empty_state, html, local_time, note, section, table_height
 from ui.state import bundle, heldout, user
 from ui.theme import palette
 
@@ -96,9 +96,9 @@ def _scenarios(me_id: int, proposed) -> None:
             st.rerun()
 
 
-def render() -> None:
+def body() -> None:
+    """The threshold trade-off view of Model Insights."""
     me, model = user(), bundle()
-    page_header("Threshold Simulator", "Explore how the decision threshold trades fraud caught against false alerts — without retraining.")
     scores, problem = heldout()
     if scores is None:
         with card("sim-missing"):

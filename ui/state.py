@@ -1,14 +1,11 @@
-"""Per-run access to the signed-in user and cached, read-only data (model, held-out scores, dataset)."""
+"""Per-run access to the signed-in user and cached, read-only data (model and held-out scores)."""
 from __future__ import annotations
 
-import pandas as pd
 import streamlit as st
 
 from services.auth import User
-from services.dataset import DatasetUnavailable, attach_scores, load_dataset
 from services.evaluation import EvaluationDataError, HeldoutScores, load_heldout
 from services.inference import ArtifactError, ModelBundle, load_bundle
-from src.config import load_config
 
 
 @st.cache_resource(show_spinner="Loading model artifacts…")
@@ -35,19 +32,6 @@ def heldout() -> tuple[HeldoutScores | None, str | None]:
     try:
         return _cached_heldout(bundle().fingerprint), None
     except EvaluationDataError as exc:
-        return None, str(exc)
-
-
-@st.cache_resource(show_spinner="Loading the labeled dataset (284,807 rows)…")
-def _cached_dataset(fingerprint: str) -> pd.DataFrame:
-    scores, _ = heldout()
-    return attach_scores(load_dataset(load_config().primary_file), scores)
-
-
-def dataset() -> tuple[pd.DataFrame | None, str | None]:
-    try:
-        return _cached_dataset(bundle().fingerprint), None
-    except DatasetUnavailable as exc:
         return None, str(exc)
 
 

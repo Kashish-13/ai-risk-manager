@@ -1,4 +1,4 @@
-"""Investigation Workspace: cases built from alerts, with assignment, priority, notes, evidence, verdicts, and a timeline."""
+"""Investigation cases: cases built from alerts, with assignment, priority, notes, evidence, verdicts, and a timeline."""
 from __future__ import annotations
 
 import json
@@ -9,8 +9,8 @@ import streamlit as st
 from services import cases as cs
 from services import repository as repo
 from services.settings import ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, CASE_PRIORITIES, CASE_STATUSES
-from ui.alert_panel import alert_facts, analyst_options, create_case_dialog, factors, verdict_control
-from ui.components import (card_title, empty_state, event_text, html, kpi_strip, kpi_tile, local_time, note, page_header, panel, risk_badge,
+from ui.alert_panel import alert_facts, analyst_options, factors, verdict_control
+from ui.components import (card_title, empty_state, event_text, html, kpi_strip, kpi_tile, local_time, note, panel, risk_badge,
                            status_badge, table_height, timeline, tone_table)
 from ui.nav import open_alerts
 from ui.state import user
@@ -247,12 +247,9 @@ def _case_body(me_id: int, case: dict) -> None:
         _timeline(me_id, case_id)
 
 
-def render() -> None:
+def body() -> None:
+    """The cases view of Fraud Alerts & Investigation."""
     me = user()
-    (new_col,) = page_header("Investigation Workspace", "Work cases end to end: prioritise, assign, gather evidence, record verdicts, and resolve.",
-                             actions=[1.2])
-    if new_col.button("New case", type="primary", icon=":material/add:", width="stretch"):
-        create_case_dialog(me.id, [])
     _kpis(me.id)
     left, center, right = st.columns([1.55, 1.7, 0.9], gap="medium")
     with left:

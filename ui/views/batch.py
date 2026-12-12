@@ -8,11 +8,13 @@ import streamlit as st
 
 from services import repository as repo
 from services.batch import BatchFileError, read_csv_bytes, validate_batch
+from services.demo import demo_batch
 from services.inference import explain_rows, score_frame
 from services.reports import to_csv_bytes
 from services.settings import BATCH_CHUNK_ROWS, BATCH_EXPLAIN_LIMIT, BATCH_MAX_ROWS, RISK_CATEGORIES
 from ui import charts
-from ui.components import table_height, Metric, card, card_title, empty_state, metric_strip, note, page_header, section
+from ui.components import (Metric, card, card_title, empty_state, html, local_time, metric_strip, note, page_header, section, table_height,
+                           tone_table)
 from ui.nav import open_alerts
 from ui.state import bundle, user
 
@@ -26,21 +28,55 @@ def _sample_bytes(model) -> bytes:
     return to_csv_bytes(pd.DataFrame(rows)[model.raw_columns])
 
 
+DEMO_FILENAME = "demo_heldout_rows.csv"
+
+
+def _use_demo() -> None:
+    st.session_state["bt_demo"] = True
+    st.session_state.pop("bt_hash", None)
+    st.session_state.pop("bt_result", None)
+
+
+def _clear_demo() -> None:
+    st.session_state.pop("bt_demo", None)
+    st.session_state.pop("bt_result", None)
+    st.session_state.pop("bt_hash", None)
+
+
 def _upload_card(model) -> tuple[bytes, str] | None:
-    with card("bt-upload"):
+    demo = demo_batch(model)
+    left, right = st.columns([1.6, 1], gap="large")
+    with left, card("bt-upload"):
         card_title("Upload transactions", f"CSV with columns Amount and V1–V28 · up to {BATCH_MAX_ROWS:,} rows · 50 MB")
         upload = st.file_uploader("CSV file", type=["csv"], label_visibility="collapsed", key="bt_file")
-        t1, t2, _ = st.columns([1, 1.25, 2])
+        t1, t2, _ = st.columns([1, 1.25, 1.4])
         t1.download_button("CSV template", data=_template_bytes(model.raw_columns), file_name="batch_template.csv",
                            mime="text/csv", icon=":material/download:", width="stretch")
         t2.download_button("Sample file (2 rows)", data=_sample_bytes(model), file_name="batch_sample_heldout.csv",
                            mime="text/csv", icon=":material/download:", width="stretch",
                            help="Two real held-out test rows saved after evaluation (labels removed). For trying the workflow only.")
-        st.caption("Extra columns (for example Time or Class) are ignored. Rows with missing, non-numeric, infinite, or negative-Amount "
-                   "values are rejected and listed; nothing is filled in.")
-    if upload is None:
-        return None
-    return upload.getvalue(), upload.name
+        st.caption("Extra columns are ignored. Invalid rows are rejected and listed — nothing is filled in.")
+    with right, card("bt-demo"):
+        card_title("Demo mode", "No CSV at hand? Score a prepared batch")
+        if demo is None:
+            st.caption("The demo batch is not available for this model. Run `python scripts/build_demo_transactions.py` to create it.")
+        else:
+            data, description = demo
+            rows = data.count(b"\n") - 1
+            html('<div style="display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 6px">'
+                 f'<span class="airm-badge neutral">{rows:,} held-out rows</span><span class="airm-badge neutral">Labels removed</span>'
+                 '<span class="airm-badge neutral">Fraud over-represented</span></div>')
+            st.caption(description)
+            st.button("Score demo batch", type="primary", icon=":material/play_arrow:", width="stretch", on_click=_use_demo,
+                      disabled=upload is not None, help="Remove the uploaded file first" if upload is not None else None)
+            st.download_button("Download demo CSV", data=data, file_name=DEMO_FILENAME, mime="text/csv", icon=":material/download:",
+                               type="tertiary")
+    if upload is not None:
+        st.session_state.pop("bt_demo", None)
+        return upload.getvalue(), upload.name
+    if st.session_state.get("bt_demo") and demo is not None:
+        return demo[0], DEMO_FILENAME
+    return None
 
 
 def _score(model, data: bytes, filename: str) -> None:
@@ -136,7 +172,9 @@ def _results(model) -> None:
         if shown.empty:
             empty_state("check_circle", "No rows in the selected risk bands", "Choose other bands above to see more rows.")
         else:
-            st.dataframe(shown.head(1000)[["row", "Amount", "probability", "risk_score", "risk_category", "model_decision"]], hide_index=True,
+            table = shown.head(1000)[["row", "Amount", "probability", "risk_score", "risk_category", "model_decision"]]
+            table = table.assign(risk_category=table["risk_category"].str.title())
+            st.dataframe(tone_table(table, risk=("risk_category",)), hide_index=True,
                          column_config={
                              "row": st.column_config.NumberColumn("Data row", format="%d"),
                              "Amount": st.column_config.NumberColumn("Amount", format="%.2f"),
@@ -145,33 +183,58 @@ def _results(model) -> None:
                              "risk_category": "Risk", "model_decision": "Model decision"},
                          height=table_height(len(shown.head(1000)), 460))
         if result["queued"]:
-            if st.button("Review queued rows in Alert Management", icon=":material/notifications_active:"):
+            if st.button("Review queued rows in the alert queue", icon=":material/notifications_active:"):
                 open_alerts(statuses=None, search=result["batch_id"])
+
+
+def _history(me_id: int) -> None:
+    batches = repo.list_batches(me_id)
+    section("Previous batch runs", "Stored results hold Amount and model outputs only")
+    with card("bt-history"):
+        if batches.empty:
+            empty_state("history", "No batch runs yet", "Each scored file is saved here with its counts and a downloadable result.")
+            return
+        view = batches.assign(created=batches["created_at"].map(local_time))[
+            ["id", "created", "filename", "rows_received", "rows_scored", "rows_rejected", "flagged", "queued"]]
+        st.dataframe(view, hide_index=True, height=table_height(len(view), 320), column_config={
+            "id": st.column_config.TextColumn("Batch ID", width=124), "created": "Scored", "filename": "File", "rows_received": "Rows",
+            "rows_scored": "Scored rows", "rows_rejected": "Rejected", "flagged": "Flagged", "queued": "Added to queue"})
+        names = batches.set_index("id")["filename"].to_dict()
+        pick, dl = st.columns([3, 1], vertical_alignment="bottom")
+        batch_id = pick.selectbox("Download results for", batches["id"], format_func=lambda b: f"{b} · {names[b]}", key="bt_hist_pick")
+        dl.download_button("Download results", data=lambda: to_csv_bytes(repo.batch_results(me_id, batch_id)), file_name=f"{batch_id}_results.csv",
+                           mime="text/csv", icon=":material/download:", width="stretch", on_click=repo.log_export,
+                           args=(me_id, f"batch_results {batch_id}"))
 
 
 def render() -> None:
     model = bundle()
-    page_header("Batch Analysis", "Score a CSV of transactions with the production model and download enriched results.")
+    page_header("Batch Analysis", "Score thousands of transactions in one upload, surface the suspicious ones, and download the results.",
+                icon="upload_file", eyebrow="Bulk scoring", steps=(0, 1, 3))
     upload = _upload_card(model)
     if upload is None:
         st.session_state.pop("bt_result", None)
         st.session_state.pop("bt_hash", None)
         with card("bt-empty"):
-            empty_state("upload_file", "Upload a CSV to begin",
+            empty_state("upload_file", "Upload a CSV or score the demo batch",
                         "Required columns: Amount, V1–V28. The file is validated before anything is scored.")
-        note("Only Amount and model outputs are stored for each batch. V1–V28 inputs stay in memory for this session and are "
-             "included in the enriched CSV you download.", "Data retention.")
-        return
-    data, filename = upload
-    digest = hashlib.sha256(data).hexdigest()
-    if st.session_state.get("bt_hash") != digest:
-        st.session_state.pop("bt_result", None)
-        with card("bt-ready"):
-            info, action = st.columns([3, 1], vertical_alignment="center")
-            info.markdown(f"**{filename}** · {len(data) / 1024:,.1f} KB ready for validation and scoring.")
-            if action.button("Validate and score", type="primary", icon=":material/play_arrow:", width="stretch"):
-                with st.spinner("Validating file…"):
-                    _score(model, data, filename)
-                st.session_state["bt_hash"] = digest
-                st.rerun()
-    _results(model)
+    else:
+        data, filename = upload
+        digest = hashlib.sha256(data).hexdigest()
+        if st.session_state.get("bt_hash") != digest:
+            st.session_state.pop("bt_result", None)
+            with card("bt-ready"):
+                info, action, cancel = st.columns([3, 1, 0.6], vertical_alignment="center")
+                info.markdown(f"**{filename}** · {len(data) / 1024:,.1f} KB ready for validation and scoring."
+                              + (" Real held-out test rows — demo data, not live activity." if filename == DEMO_FILENAME else ""))
+                if action.button("Validate and score", type="primary", icon=":material/play_arrow:", width="stretch"):
+                    with st.spinner("Validating file…"):
+                        _score(model, data, filename)
+                    st.session_state["bt_hash"] = digest
+                    st.rerun()
+                if filename == DEMO_FILENAME:
+                    cancel.button("Cancel", width="stretch", on_click=_clear_demo, key="bt-cancel-demo")
+        _results(model)
+    _history(user().id)
+    note("Only Amount and model outputs are stored for each batch. V1–V28 inputs stay in memory for this session and are "
+         "included in the enriched CSV you download.", "Data retention.")

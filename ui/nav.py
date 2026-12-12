@@ -1,43 +1,14 @@
-"""Page registry and cross-page navigation. Pages exist only for signed-in users (see app.py)."""
+"""Streamlit page registry and cross-page navigation. Pages exist only for signed-in users (see app.py).
+
+Section definitions and retired-page routing live in `ui.routes` (pure data, importable anywhere).
+"""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from importlib import import_module
 
 import streamlit as st
 
-
-@dataclass(frozen=True)
-class NavItem:
-    key: str
-    title: str
-    icon: str  # Material Symbols name
-    group: str
-    short: str = ""  # sidebar label when the title is too long for the navigation column
-
-    @property
-    def label(self) -> str:
-        return self.short or self.title
-
-
-# Keys are stable identifiers (stored as landing-page preferences); titles are what users see.
-NAV_ITEMS = [
-    NavItem("overview", "Command Center", "space_dashboard", "Workspace"),
-    NavItem("alerts", "Alert Management", "notifications_active", "Workspace"),
-    NavItem("transactions", "Transaction Explorer", "receipt_long", "Workspace"),
-    NavItem("investigation", "Investigation Workspace", "folder_managed", "Workspace", "Investigations"),
-    NavItem("analyze", "Analyze Transaction", "query_stats", "Workspace"),
-    NavItem("batch", "Batch Analysis", "upload_file", "Workspace"),
-    NavItem("analytics", "Risk Analytics", "monitoring", "Intelligence"),
-    NavItem("explorer", "Pattern Explorer", "scatter_plot", "Intelligence"),
-    NavItem("simulator", "Threshold Simulator", "tune", "Intelligence"),
-    NavItem("explainability", "Explainability", "account_tree", "Intelligence"),
-    NavItem("performance", "Model Health", "monitor_heart", "Intelligence"),
-    NavItem("audit", "Audit Trail", "history", "Administration"),
-    NavItem("reports", "Reports", "description", "Administration"),
-    NavItem("settings", "Settings", "settings", "Administration"),
-]
-ITEMS = {item.key: item for item in NAV_ITEMS}
+from ui.routes import NAV_ITEMS, resolve
 
 
 def _runner(key: str):
@@ -62,16 +33,21 @@ def current_key(page) -> str:
 
 
 def go(key: str, **state) -> None:
-    st.session_state.update(state)
-    st.switch_page(PAGES[key])
+    target, view_state = resolve(key)
+    st.session_state.update({**view_state, **state})
+    st.switch_page(PAGES[target])
 
 
 def open_alerts(*, statuses: list[str] | None = None, priorities: list[str] | None = None, search: str = "",
                 focus: str | None = None, flagged_only: bool = False) -> None:
-    """Open Alert Management with the given filters (None statuses means all statuses)."""
-    go("alerts", al_statuses=list(statuses) if statuses is not None else [], al_priorities=list(priorities or []),
+    """Open the alert queue with the given filters (None statuses means all statuses)."""
+    go("alerts", inv_view="Alert queue", al_statuses=list(statuses) if statuses is not None else [], al_priorities=list(priorities or []),
        al_search=search, al_focus=focus, al_flagged=flagged_only, al_score=(0.0, 100.0))
 
 
 def open_case(case_id: str) -> None:
-    go("investigation", cs_focus=case_id, cs_search="", cs_statuses=[], cs_priorities=[], cs_assignee="All cases")
+    go("alerts", inv_view="Cases", cs_focus=case_id, cs_search="", cs_statuses=[], cs_priorities=[], cs_assignee="All cases")
+
+
+def open_cases(**filters) -> None:
+    go("alerts", inv_view="Cases", cs_focus=None, **filters)
