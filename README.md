@@ -237,13 +237,7 @@ The [live demo](https://ai-risk-manager-kashish.streamlit.app/) runs on **Stream
 ├── tests/                    # ML contract and application tests
 ├── ui/                       # design system, shell, section views
 └── requirements.txt
-```
-Add these features to the Analyze Transaction description:
-- Smart transaction amount presets and data-based validation.
-- Bank connection sandbox with consent-based workflow.
-- Bank statement CSV import and validation.
-- Transaction preview with sensitive information masking.
-- Separate bank-imported transactions from ML-scored transactions.
+``
 
 
 ## Limitations
