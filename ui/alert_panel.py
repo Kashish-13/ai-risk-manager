@@ -150,7 +150,7 @@ def alert_detail(me_id: int, analysis_id: str, key_prefix: str = "al") -> None:
     alert_header(record)
     alert_facts(record)
     recommendation(record["risk_category"])
-    a, b, c = st.columns([1.25, 1.2, 0.95], gap="small")
+    b, a = st.columns(2, gap="small")  # primary action first; the panel is narrow, so two buttons per row
     status = record["review_status"]
     if a.button("Mark reviewed", icon=":material/task_alt:", width="stretch", key=f"{key_prefix}-rev-{analysis_id}",
                 disabled=status in ("Reviewed", "Escalated"), help="Reviewed: checked, no case needed."):
@@ -163,8 +163,8 @@ def alert_detail(me_id: int, analysis_id: str, key_prefix: str = "al") -> None:
     elif b.button("Create case", icon=":material/create_new_folder:", width="stretch", type="primary", key=f"{key_prefix}-case-{analysis_id}"):
         create_case_dialog(me_id, [analysis_id])
     reopen_disabled = status == "Pending" or bool(record.get("case_id"))
-    if c.button("Reopen" if status != "Closed" else "Raise alert", icon=":material/undo:", width="stretch", key=f"{key_prefix}-reopen-{analysis_id}",
-                disabled=reopen_disabled, help="Return this transaction to the Pending queue."):
+    if not reopen_disabled and st.button("Reopen" if status != "Closed" else "Raise alert", icon=":material/undo:", type="tertiary",
+                                         key=f"{key_prefix}-reopen-{analysis_id}", help="Return this transaction to the Pending queue."):
         repo.update_status(me_id, analysis_id, "Pending")
         st.toast(f"{analysis_id} returned to Pending.", icon=":material/check_circle:")
         st.rerun()

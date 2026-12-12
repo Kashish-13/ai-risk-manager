@@ -104,18 +104,18 @@ def _queue(me_id: int, frame) -> tuple[str | None, list[str]]:
 
 def _bulk_bar(me_id: int, frame, selected: list[str]) -> None:
     count = len(selected)
-    label = f"<b>{count}</b> selected" if count else "No rows selected — bulk actions apply to selected rows"
+    label = f"<b>{count}</b> selected" if count else "Select rows to act on several alerts at once"
     html(f'<div class="airm-bulk" style="margin-top:10px">{label}</div>')
     a, b, c = st.columns(3)
-    if a.button(f"Mark reviewed ({count})", icon=":material/task_alt:", width="stretch", disabled=not count, key="al-bulk-review"):
+    if a.button("Mark reviewed", icon=":material/task_alt:", width="stretch", disabled=not count, key="al-bulk-review"):
         changed = repo.bulk_update_status(me_id, selected, "Reviewed")
         st.toast(f"{changed} alert(s) marked reviewed.", icon=":material/check_circle:")
         st.rerun()
-    if b.button(f"Create case ({count})", icon=":material/create_new_folder:", width="stretch", disabled=not count, key="al-bulk-case"):
+    if b.button("New case", icon=":material/create_new_folder:", width="stretch", disabled=not count, key="al-bulk-case"):
         create_case_dialog(me_id, selected)
     rows = frame[frame["id"].isin(selected)] if count else frame
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
-    c.download_button(f"Export {'selected' if count else 'view'} (CSV)", data=to_csv_bytes(repo.alerts_export(rows)),
+    c.download_button("Export CSV", data=to_csv_bytes(repo.alerts_export(rows)),
                       file_name=f"alerts_{stamp}.csv", mime="text/csv", icon=":material/download:", width="stretch",
                       on_click=repo.log_export, args=(me_id, f"alerts_csv ({len(rows)} rows)"))
 

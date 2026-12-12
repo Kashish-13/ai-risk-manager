@@ -23,32 +23,41 @@ def html(markup: str) -> None:
     st.markdown(markup, unsafe_allow_html=True)
 
 
-def page_header(title: str, subtitle: str, *, actions: list[float] | None = None, eyebrow: str | None = None):
-    """Page title block. With `actions` (relative widths), returns columns aligned to the right of the title for page-level actions."""
-    head = (f'<div class="airm-page-head">{f"<div class=eyebrow>{escape(eyebrow)}</div>" if eyebrow else ""}'
-            f'<h1>{escape(title)}</h1><p>{escape(subtitle)}</p></div>')
-    if not actions:
-        html(head)
-        return []
-    lead = max(3.2, 8.0 - sum(actions))  # actions take up to roughly half the width; the title keeps the rest
-    columns = st.columns([lead, *actions], vertical_alignment="bottom", gap="small")
-    with columns[0]:
-        html(head)
-    return columns[1:]
-
-
 WORKFLOW = [("Transaction", "receipt_long"), ("AI risk score", "query_stats"), ("Explanation", "account_tree"),
             ("Fraud alert", "notifications_active"), ("Investigation", "folder_managed"), ("Resolution", "task_alt")]
 
 
-def workflow(active: tuple[int, ...] = ()) -> None:
+def workflow_markup(active: tuple[int, ...] = ()) -> str:
     """The product's fraud workflow as a row of steps; `active` highlights the steps this page covers."""
     parts = []
     for index, (label, icon) in enumerate(WORKFLOW):
         if index:
             parts.append('<span class="airm-flow-arrow">→</span>')
         parts.append(f'<span class="airm-flow-step{" on" if index in active else ""}"><span class="airm-icon">{icon}</span>{escape(label)}</span>')
-    html(f'<div class="airm-flow" aria-label="Fraud workflow">{"".join(parts)}</div>')
+    return f'<div class="airm-flow" aria-label="Fraud workflow">{"".join(parts)}</div>'
+
+
+def page_header(title: str, subtitle: str, *, actions: list[float] | None = None, eyebrow: str | None = None,
+                icon: str | None = None, steps: tuple[int, ...] | None = None):
+    """The page's header band: icon, title, one-line subtitle, and (with `steps`) where the page sits in the fraud workflow.
+
+    With `actions` (relative widths), returns columns to the right of the title for page-level actions.
+    """
+    tile = f'<div class="airm-page-icon airm-icon" aria-hidden="true">{escape(icon)}</div>' if icon else ""
+    head = (f'<div class="airm-page-head">{tile}<div>{f"<div class=eyebrow>{escape(eyebrow)}</div>" if eyebrow else ""}'
+            f'<h1>{escape(title)}</h1><p>{escape(subtitle)}</p></div></div>')
+    flow = workflow_markup(steps) if steps is not None else ""
+    with st.container(key="pagehead"):
+        if not actions:
+            html(head + flow)
+            return []
+        lead = max(3.2, 8.0 - sum(actions))  # actions take up to roughly half the width; the title keeps the rest
+        columns = st.columns([lead, *actions], vertical_alignment="center", gap="small")
+        with columns[0]:
+            html(head)
+        if flow:
+            html(flow)
+    return columns[1:]
 
 
 def explainers(items: list[tuple[str, str, str]]) -> None:

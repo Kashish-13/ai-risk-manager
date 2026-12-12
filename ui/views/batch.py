@@ -13,8 +13,8 @@ from services.inference import explain_rows, score_frame
 from services.reports import to_csv_bytes
 from services.settings import BATCH_CHUNK_ROWS, BATCH_EXPLAIN_LIMIT, BATCH_MAX_ROWS, RISK_CATEGORIES
 from ui import charts
-from ui.components import (Metric, card, card_title, empty_state, local_time, metric_strip, note, page_header, section, table_height,
-                           tone_table, workflow)
+from ui.components import (Metric, card, card_title, empty_state, html, local_time, metric_strip, note, page_header, section, table_height,
+                           tone_table)
 from ui.nav import open_alerts
 from ui.state import bundle, user
 
@@ -55,8 +55,7 @@ def _upload_card(model) -> tuple[bytes, str] | None:
         t2.download_button("Sample file (2 rows)", data=_sample_bytes(model), file_name="batch_sample_heldout.csv",
                            mime="text/csv", icon=":material/download:", width="stretch",
                            help="Two real held-out test rows saved after evaluation (labels removed). For trying the workflow only.")
-        st.caption("Extra columns (for example Time or Class) are ignored. Rows with missing, non-numeric, infinite, or negative-Amount "
-                   "values are rejected and listed; nothing is filled in.")
+        st.caption("Extra columns are ignored. Invalid rows are rejected and listed — nothing is filled in.")
     with right, card("bt-demo"):
         card_title("Demo mode", "No CSV at hand? Score a prepared batch")
         if demo is None:
@@ -64,11 +63,14 @@ def _upload_card(model) -> tuple[bytes, str] | None:
         else:
             data, description = demo
             rows = data.count(b"\n") - 1
-            st.markdown(f"**{rows:,} rows.** {description}")
-            a, b = st.columns(2, gap="small")
-            a.button("Score demo batch", type="primary", icon=":material/play_arrow:", width="stretch", on_click=_use_demo,
-                     disabled=upload is not None, help="Remove the uploaded file first" if upload is not None else None)
-            b.download_button("Download it", data=data, file_name=DEMO_FILENAME, mime="text/csv", icon=":material/download:", width="stretch")
+            html('<div style="display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 6px">'
+                 f'<span class="airm-badge neutral">{rows:,} held-out rows</span><span class="airm-badge neutral">Labels removed</span>'
+                 '<span class="airm-badge neutral">Fraud over-represented</span></div>')
+            st.caption(description)
+            st.button("Score demo batch", type="primary", icon=":material/play_arrow:", width="stretch", on_click=_use_demo,
+                      disabled=upload is not None, help="Remove the uploaded file first" if upload is not None else None)
+            st.download_button("Download demo CSV", data=data, file_name=DEMO_FILENAME, mime="text/csv", icon=":material/download:",
+                               type="tertiary")
     if upload is not None:
         st.session_state.pop("bt_demo", None)
         return upload.getvalue(), upload.name
@@ -207,8 +209,8 @@ def _history(me_id: int) -> None:
 
 def render() -> None:
     model = bundle()
-    page_header("Batch Analysis", "Score a CSV of many transactions at once, see which ones look suspicious, and download the results.")
-    workflow(active=(0, 1, 3))
+    page_header("Batch Analysis", "Score thousands of transactions in one upload, surface the suspicious ones, and download the results.",
+                icon="upload_file", eyebrow="Bulk scoring", steps=(0, 1, 3))
     upload = _upload_card(model)
     if upload is None:
         st.session_state.pop("bt_result", None)

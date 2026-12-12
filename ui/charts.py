@@ -34,6 +34,54 @@ def risk_distribution(counts: dict[str, int], height: int = 220) -> go.Figure:
     return fig
 
 
+def risk_donut(counts: dict[str, int], height: int = 300) -> go.Figure:
+    """Share of scored transactions per risk band, with the total in the centre."""
+    p = palette()
+    values = [int(counts.get(c, 0)) for c in RISK_CATEGORIES]
+    total = sum(values)
+    fig = go.Figure(go.Pie(
+        labels=[f"{c.title()}  ·  {v:,}" for c, v in zip(RISK_CATEGORIES, values)], values=values, hole=0.68, sort=False, direction="clockwise",
+        marker=dict(colors=[p["risk"][c] for c in RISK_CATEGORIES], line=dict(color=p["surface"], width=3)),
+        textinfo="none", hovertemplate="%{label}: %{value:,} (%{percent})<extra></extra>",
+    ))
+    fig.update_layout(**plotly_layout(height, margin=dict(l=0, r=0, t=4, b=4), showlegend=True,
+                                      legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.04, yanchor="top",
+                                                  font=dict(size=14, color=p["text_2"]))),
+                      annotations=[dict(text=f"<b style='font-size:30px;color:{p['text']}'>{total:,}</b><br>"
+                                              f"<span style='font-size:13px;color:{p['text_3']}'>scored</span>",
+                                        x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False, font=dict(family="Plus Jakarta Sans, Inter"))])
+    fig.update_traces(domain=dict(x=[0, 1], y=[0.12, 1]))
+    fig.layout.annotations[0].y = 0.56
+    return fig
+
+
+def fraud_trend(frame: pd.DataFrame, height: int = 320) -> go.Figure:
+    """Daily scored transactions with the model-flagged (suspected fraud) subset overlaid, from stored timestamps."""
+    p = palette()
+    local = frame.assign(day=frame["created_at"].dt.tz_convert(None).dt.floor("D"))
+    daily = local.groupby("day").agg(total=("risk_score", "size"), flagged=("flagged", "sum"))
+    days = pd.date_range(daily.index.min(), daily.index.max(), freq="D")
+    daily = daily.reindex(days, fill_value=0)
+    width = 86_400_000 * 0.56
+    fig = go.Figure()
+    fig.add_bar(x=daily.index, y=daily["total"], name="Transactions scored", width=width,
+                marker=dict(color="rgba(31,94,255,.22)", line=dict(width=0), cornerradius=6),
+                hovertemplate="%{x|%d %b %Y}<br>Scored: %{y:,}<extra></extra>")
+    fig.add_bar(x=daily.index, y=daily["flagged"], name="Flagged as suspected fraud", width=width * 0.55,
+                marker=dict(color=p["risk"]["CRITICAL"], line=dict(width=0), cornerradius=5),
+                hovertemplate="%{x|%d %b %Y}<br>Flagged: %{y:,}<extra></extra>")
+    if len(days) > 2:
+        fig.add_scatter(x=daily.index, y=daily["flagged"], mode="lines", line=dict(color=p["risk"]["CRITICAL"], width=2, shape="spline"),
+                        showlegend=False, hoverinfo="skip")
+    fig.update_layout(**plotly_layout(height, barmode="overlay", margin=dict(l=8, r=8, t=34, b=8)))
+    fig.update_xaxes(showgrid=False, tickformat="%d %b", dtick=86_400_000 if len(days) <= 14 else None)
+    if len(days) < 7:
+        pad = timedelta(hours=(7 - len(days)) * 12 + 12)
+        fig.update_xaxes(range=[pd.Timestamp(days[0]) - pad, pd.Timestamp(days[-1]) + pad])
+    fig.update_yaxes(title=None, rangemode="tozero")
+    return fig
+
+
 def activity_over_time(frame: pd.DataFrame, height: int = 260) -> go.Figure:
     """Daily scored transactions by risk category, from stored analysis timestamps."""
     p = palette()
@@ -185,8 +233,7 @@ def risk_gauge(score: float, category: str, threshold_score: float, height: int 
     p = palette()
     bands = [(0, 30, "LOW"), (30, 60, "MEDIUM"), (60, 80, "HIGH"), (80, 100, "CRITICAL")]
     fig = go.Figure(go.Indicator(
-        mode="gauge+number", value=score,
-        number=dict(suffix="", valueformat=".1f", font=dict(size=40, color=p["text"], family="Inter")),
+        mode="gauge", value=score,  # the score itself is printed large next to the gauge
         gauge=dict(
             axis=dict(range=[0, 100], tickvals=[0, 30, 60, 80, 100], tickfont=dict(size=11, color=p["text_3"]), tickwidth=0),
             bar=dict(color=p["risk"][category], thickness=0.32),

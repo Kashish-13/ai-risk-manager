@@ -19,7 +19,7 @@ from services.inference import explain_row, guidance, score_frame
 from services.inputs import parse_components
 from ui import charts
 from ui.alert_panel import create_case_dialog
-from ui.components import card, card_title, empty_state, html, note, page_header, panel, plain_explanation, probability, risk_badge, workflow
+from ui.components import card, card_title, empty_state, html, note, page_header, panel, plain_explanation, probability, risk_badge
 from ui.nav import open_alerts
 from ui.state import bundle, user
 from ui.theme import palette
@@ -105,8 +105,7 @@ def _inputs(model) -> bool:
         card_title("Transaction details", "The model's input schema: Amount plus 28 anonymized components (V1–V28)")
         st.number_input("Amount", min_value=0.0, max_value=1e9, step=1.0, format="%.2f", key="az_amount",
                         help="Transaction amount from the dataset schema. The source data does not specify a currency.")
-        st.caption("V1–V28 are principal components the dataset publisher derived from the original card data and released "
-                   "without names or meaning. They are required by the model; load a demo above or paste a row's values.")
+        st.caption("V1–V28 are the dataset's anonymized PCA components — load a demo above or paste a row's values.")
         with st.expander("Paste V1–V28 values", icon=":material/content_paste:"):
             st.text_area("Values", key="az_paste", height=80, label_visibility="collapsed",
                          placeholder="28 numbers for V1…V28, or 29 with Amount last — separated by commas, spaces, or new lines")
@@ -256,8 +255,8 @@ def _actions(result: dict, item: repo.ScoredTransaction) -> None:
 def render() -> None:
     model = bundle()
     _init()
-    page_header("Analyze Transaction", "Score one transaction with the saved fraud model, see why it scored that way, and send it for investigation.")
-    workflow(active=(0, 1, 2))
+    page_header("Analyze Transaction", "Score one transaction, see exactly why it looks risky, and send it for investigation.",
+                icon="query_stats", eyebrow="Real-time scoring", steps=(0, 1, 2))
     _demo_strip(model)
     left, right = st.columns([1, 1.15], gap="large")
     with left:

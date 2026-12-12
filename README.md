@@ -24,7 +24,7 @@ Accuracy is deliberately not reported as a headline: calling every transaction l
 
 | Section | What it does |
 |---|---|
-| **Dashboard** | Workflow metrics (transactions analyzed, suspicious, high-risk, awaiting review, under investigation, resolved), each linking to the matching records; scoring activity and risk mix for 7D / 30D / 90D / All; suspicious transactions to review; a held-out model snapshot kept visibly separate from live workspace activity; a one-click **summary report (PDF)** and CSV exports. New workspaces get a "try the demo" starting point. |
+| **Dashboard** | A hero section ("See Fraud Before It Happens.") with an Analyze Transaction call to action and a product preview drawn from real workspace and model figures; four key metrics (transactions analyzed, fraud detected, detection rate, pending alerts) linking to the matching records; fraud trend and risk distribution for 7D / 30D / 90D / All; a how-it-works workflow with live counts; suspicious transactions to review; a held-out model snapshot kept visibly separate from live workspace activity; a one-click **summary report (PDF)** and CSV exports. New workspaces get a "try the demo" starting point. |
 | **Analyze Transaction** | Score one transaction from the real schema (Amount + V1–V28). Demo mode loads prepared rows in one click; values can also be pasted or edited individually instead of filling in 28 boxes. The result shows the fraud probability, risk band, model decision, a recommended next step, and a plain-language TreeSHAP explanation ("V14 raised the fraud risk strongly…") with the contribution chart. Flagged results become alerts automatically; any result can start an investigation. |
 | **Batch Analysis** | CSV upload with column and value validation (invalid rows are rejected with reasons, never imputed), a results table with suspicious rows highlighted, probability and risk band per row, CSV download, and previous batch runs. Flagged and high-risk rows join the alert queue with their explanations. A demo batch is available. |
 | **Fraud Alerts & Investigation** | **Alert queue:** alerts ranked by risk with priority, status, score and search filters, bulk actions, and a detail panel (score, recommendation, explanation, analyst verdict, notes, history). **Cases:** group alerts, set status (Open / Investigating / Escalated / Resolved), priority and assignee, add notes and evidence, record a verdict per transaction; a case cannot be resolved until every transaction has a verdict; a merged investigation timeline. **Audit trail:** every sign-in, analysis, review, case action, verdict, export and setting change, filterable and exportable. |
@@ -169,7 +169,7 @@ Create an app from this repository with main file `app.py`. No secrets are requi
 
 ```text
 ├── app.py                    # entry point (auth gate + navigation)
-├── .streamlit/config.toml    # light theme, upload limit
+├── .streamlit/config.toml    # theme (navy sidebar, light canvas), upload limit
 ├── config/config.yaml        # data, model, split, and risk settings
 ├── data/                     # reproducible dataset area; data/app/ holds the local database
 ├── legacy/                   # earlier single-file dashboards, kept for reference only
@@ -192,7 +192,7 @@ Create an app from this repository with main file `app.py`. No secrets are requi
 - Threshold-trade-off figures use the held-out test set already used for evaluation; choosing a new production threshold should be redone on validation data.
 - The model artifacts carry no version number or training date; the SHA-256 fingerprint is the identifier.
 - Local prototype authentication; sessions do not survive a browser reload. Evidence files live in SQLite (5 MB each) without virus scanning.
-- The app is designed for the light theme; Streamlit's own menu can still switch to dark, which uses a fallback palette.
+- The app is designed for its own light-canvas theme with a navy sidebar; Streamlit's menu can still switch to dark, which uses a fallback palette.
 
 ## Future improvements
 

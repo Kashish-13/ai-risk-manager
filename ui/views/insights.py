@@ -20,7 +20,7 @@ from services.reports import model_summary_frame, to_csv_bytes
 from services.settings import FIGURES_DIR, HELDOUT_MANIFEST_PATH, HELDOUT_SCORES_PATH, METRICS_DIR, MODELS_DIR
 from ui import charts
 from ui.components import (Metric, card, card_title, empty_state, explainers, html, local_time, metric_strip, note, page_header, pct, section,
-                           table_height, workflow)
+                           table_height)
 from ui.routes import INSIGHT_VIEWS
 from ui.state import bundle, heldout, user
 from ui.theme import palette
@@ -43,16 +43,16 @@ DESCRIPTIONS = {
 def _performance(model, ev, scores) -> None:
     meta = model.metadata
     rows, fraud = int(meta.get("dataset_rows", 0)), int(meta.get("dataset_fraud_count", 0))
-    note(f"Fraud is rare: {ev.actual_fraud} of {ev.total:,} test transactions ({ev.actual_fraud / ev.total:.2%}). A model that called "
-         f"every transaction legitimate would be {ev.actual_legitimate / ev.total:.2%} accurate and catch no fraud at all — so accuracy "
-         "is not used. Precision, recall, F1, and PR-AUC show the trade-off that matters.", "Why not accuracy?")
+    note(f"Only {ev.actual_fraud / ev.total:.2%} of test transactions are fraud. Calling everything legitimate would be "
+         f"{ev.actual_legitimate / ev.total:.2%} accurate and catch no fraud — so precision, recall, F1, and PR-AUC are used instead.",
+         "Why not accuracy?")
     section("Held-out test results", f"{ev.total:,} transactions the model never saw · {ev.actual_fraud} fraud · evaluated once", model_scope=True)
     explainers([
-        ("Precision", pct(ev.precision), f"Of the {ev.alerts} transactions the model flagged, {ev.tp} were fraud. High precision means few false alarms."),
-        ("Recall · fraud caught", pct(ev.recall), f"The model caught {ev.tp} of {ev.actual_fraud} fraud cases. High recall means little fraud slips through."),
-        ("F1 score", pct(ev.f1), "One number balancing precision and recall. The decision threshold was chosen to maximise it on validation data."),
-        ("ROC-AUC", pct(ev.roc_auc), "How well fraud is ranked above legitimate across all thresholds. Reads optimistic when fraud is this rare."),
-        ("PR-AUC", pct(ev.pr_auc), "Ranking quality on the rare fraud class itself — the most informative score for imbalanced data."),
+        ("Precision", pct(ev.precision), f"{ev.tp} of {ev.alerts} flags were fraud — few false alarms."),
+        ("Recall · fraud caught", pct(ev.recall), f"{ev.tp} of {ev.actual_fraud} fraud cases caught."),
+        ("F1 score", pct(ev.f1), "Balances precision and recall; the threshold maximises it."),
+        ("ROC-AUC", pct(ev.roc_auc), "Ranking across all thresholds; optimistic when fraud is rare."),
+        ("PR-AUC", pct(ev.pr_auc), "Ranking on the rare fraud class — the key score here."),
     ])
     left, right = st.columns([1, 1.05], gap="large")
     with left, card("mi-cm"):
@@ -258,8 +258,8 @@ def render() -> None:
     me, model = user(), bundle()
     ev = evaluation_from_metrics(model.test_metrics)
     scores, problem = heldout()
-    page_header("Model Insights", f"How the {model.model_name} fraud model performs and what drives it — read from the saved evaluation artifacts.")
-    workflow(active=(1, 2))
+    page_header("Model Insights", f"How well the {model.model_name} model catches fraud, and what drives its decisions.",
+                icon="insights", eyebrow="Held-out evaluation", steps=(1, 2))
     if st.session_state.get("mi_view") not in INSIGHT_VIEWS:
         st.session_state["mi_view"] = INSIGHT_VIEWS[0]
     view = st.segmented_control("View", INSIGHT_VIEWS, key="mi_view", label_visibility="collapsed", required=True) or INSIGHT_VIEWS[0]

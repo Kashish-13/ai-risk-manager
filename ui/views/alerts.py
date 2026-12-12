@@ -11,7 +11,7 @@ import streamlit as st
 from services import cases as cs
 from services import repository as repo
 from ui.alert_panel import create_case_dialog
-from ui.components import page_header, workflow
+from ui.components import page_header
 from ui.routes import ALERT_VIEWS
 from ui.state import user
 from ui.views import alert_queue, audit, investigation
@@ -20,11 +20,10 @@ from ui.views import alert_queue, audit, investigation
 def render() -> None:
     me = user()
     (new_col,) = page_header("Fraud Alerts & Investigation",
-                             "Suspicious transactions ranked by risk. Review an alert, open a case when it needs investigation, "
-                             "record a verdict for each transaction, and resolve the case.", actions=[1.15])
+                             "Alerts ranked by risk. Review, investigate in a case, record verdicts, and resolve.",
+                             actions=[1.15], icon="notifications_active", eyebrow="Analyst workspace", steps=(3, 4, 5))
     if new_col.button("New case", type="primary", icon=":material/add:", width="stretch"):
         create_case_dialog(me.id, [])
-    workflow(active=(3, 4, 5))
 
     pending = repo.alert_counts(me.id)["Pending"]
     counts = cs.case_counts(me.id)

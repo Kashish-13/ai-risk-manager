@@ -9,34 +9,35 @@ gatherUsageStats = false
 [client]
 toolbarMode = "viewer"
 
-# One light theme: white canvas, off-white chrome, navy text, a single blue accent.
+# Fintech theme: a soft blue-grey canvas with white layered surfaces, navy text, an electric-blue accent,
+# and a deep-navy sidebar. Fine-grained styling lives in ui/theme.py.
 [theme]
 base = "light"
 font = "Inter, -apple-system, 'Segoe UI', sans-serif"
-headingFont = "Inter, -apple-system, 'Segoe UI', sans-serif"
+headingFont = "'Plus Jakarta Sans', Inter, -apple-system, 'Segoe UI', sans-serif"
 codeFont = "'JetBrains Mono', ui-monospace, Consolas, monospace"
-baseFontSize = 14
-baseRadius = "8px"
-buttonRadius = "8px"
-headingFontWeights = [600, 600, 600, 600, 600, 600]
+baseFontSize = 16
+baseRadius = "10px"
+buttonRadius = "10px"
+headingFontWeights = [800, 750, 700, 700, 650, 650]
 showWidgetBorder = true
-primaryColor = "#2563eb"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f5f7fa"
-textColor = "#0f1b33"
-borderColor = "#e2e6ec"
-dataframeBorderColor = "#eaedf2"
-dataframeHeaderBackgroundColor = "#f7f9fb"
-linkColor = "#1d4ed8"
+primaryColor = "#1f5eff"
+backgroundColor = "#f3f6fb"
+secondaryBackgroundColor = "#eef2f8"
+textColor = "#0b1736"
+borderColor = "#dfe5ee"
+dataframeBorderColor = "#e8ecf3"
+dataframeHeaderBackgroundColor = "#f5f7fb"
+linkColor = "#1846c7"
 redColor = "#c9344b"
 orangeColor = "#d4631c"
 yellowColor = "#b7791f"
 greenColor = "#1a7f4b"
-blueColor = "#2563eb"
+blueColor = "#1f5eff"
 
 [theme.sidebar]
-backgroundColor = "#f7f9fb"
-secondaryBackgroundColor = "#edf1f6"
-textColor = "#33405a"
-borderColor = "#e2e6ec"
-primaryColor = "#2563eb"
+backgroundColor = "#0b1736"
+secondaryBackgroundColor = "#15264f"
+textColor = "#d5def0"
+borderColor = "#1d2f5c"
+primaryColor = "#3d7bff"

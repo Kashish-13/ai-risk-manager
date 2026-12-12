@@ -139,7 +139,7 @@ def _data(me) -> None:
 
 def render() -> None:
     me = user()
-    page_header("Settings", "Manage your profile, security, preferences, and workspace data.")
+    page_header("Settings", "Manage your profile, security, preferences, and workspace data.", icon="manage_accounts", eyebrow="Account")
     if flash := st.session_state.pop("settings_flash", None):
         st.success(flash, icon=":material/check_circle:")
     profile, security, preferences, data = st.tabs(["Profile", "Security", "Preferences", "Data & privacy"])
