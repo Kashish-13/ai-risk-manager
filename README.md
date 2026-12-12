@@ -1,128 +1,135 @@
 # AI Risk Manager
 
-A fraud-risk operations workspace created for the Razorpay Buildathon. Analysts sign in, score single transactions or CSV batches with a trained XGBoost pipeline, work a review queue with notes, statuses, and verdicts, and export reports. Every model metric shown comes from the saved held-out evaluation artifacts.
+**AI-assisted credit-card fraud detection and investigation.** A trained XGBoost pipeline scores transactions, TreeSHAP explains each score, suspicious transactions become prioritized alerts, and analysts investigate them in cases with notes, verdicts, and a full audit trail. Every model metric shown comes from the saved held-out evaluation, never from hard-coded numbers.
 
-> This is a portfolio and decision-support prototype—not a production banking authorization engine and not proof that any transaction is fraudulent.
+```text
+Transaction → AI risk score → Explanation → Fraud alert → Investigation → Resolution
+```
 
-## Buildathon challenge
+> A portfolio and decision-support prototype built on a public benchmark — not a production authorization engine, and not proof that any transaction is fraudulent.
 
-**Track:** AI Risk Manager<br>
-**Objective:** Build a working detector for a class of financial loss and measure precision and recall on a held-out test set.<br>
-**Selected problem:** Credit-card transaction fraud detection and risk scoring.
+**Problem:** credit-card transaction fraud detection and risk scoring (Razorpay Buildathon, AI Risk Manager track: build a working detector for a class of financial loss and measure precision and recall on a held-out test set).
 
-## Product tour
+## Held-out results
 
-Navigation is grouped into **Workspace**, **Intelligence**, and **Administration**. The top bar searches alert (`AN-`), case (`CS-`), and batch (`BT-`) IDs, and the bell opens the pending queue.
+Measured once on 56,962 test transactions the model never saw (99 fraud, 0.17%) at the validation-selected threshold 0.9378:
 
-| Page | What it does |
+| Precision | Recall (fraud caught) | F1 | PR-AUC | ROC-AUC | Confusion matrix |
+|---:|---:|---:|---:|---:|---|
+| 95.3% | 81.8% (81 of 99) | 88.0% | 89.1% | 99.1% | 4 false alarms · 18 missed |
+
+Accuracy is deliberately not reported as a headline: calling every transaction legitimate would be 99.83% accurate and catch no fraud. The app explains this on the Model Insights page.
+
+## The five sections
+
+| Section | What it does |
 |---|---|
-| **Sign in / Create account** | Local accounts with Argon2id password hashing, validation, lockout after repeated failures, and server-side sessions. |
-| **Command Center** | Period filter (7D/30D/90D/All), refresh, and activity CSV export; a metrics strip (analyzed, flagged, critical pending, active investigations, held-out recall) whose links open the matching filtered records; scoring activity and risk mix; an alert table and an investigations table whose rows open the record; recent analyst activity. Workspace activity, saved model evaluation, and the historical dataset are shown in separate, labelled sections. |
-| **Alert Management** | The alert queue (every analysis the model raised): search by alert/batch/case ID, priority (risk band), status, risk-score range, model-flagged toggle, four sort orders; multi-select bulk *Mark reviewed*, *Create case*, and *Export CSV*; a detail panel with score, recommendation, TreeSHAP factors, verdict, notes, and history. |
-| **Investigation Workspace** | Cases (`CS-…`) that group alerts: status (Open / Investigating / Escalated / Resolved), priority (Low–Critical), owner and assignee, notes, evidence attachments (PDF, PNG, JPG, CSV, TXT up to 5 MB, content-checked), a merged timeline, and per-transaction analyst verdicts kept separate from the model's prediction. A case cannot be resolved until every linked transaction has a verdict. |
-| **Transaction Explorer** | Every transaction scored in the workspace: search by ID, risk, status, source, and date filters, sort, pagination, CSV export of the filtered set, and a side drawer with the full detail, verdict, and review actions for the selected row; plus batch runs with result downloads. |
-| **Analyze Transaction** | Amount + V1–V28 input, held-out demo samples, risk gauge, model decision, recommended next step, and exact per-transaction TreeSHAP factors. |
-| **Batch Analysis** | CSV upload with column/value validation (invalid rows rejected with reasons, never imputed), chunked scoring, summaries, enriched CSV download; queued rows become alerts with their TreeSHAP factors. |
-| **Risk Analytics** | Saved held-out metrics with plain-language reading; workspace review status and analyst-feedback analytics. |
-| **Pattern Explorer** | The historical labelled dataset: amount distribution by class, fraud rate by amount band, any feature by class, standardized mean differences, correlation heatmap, row table (`DS-` source-row IDs) with "analyze this row", CSV export. Uses only real columns (V1–V28, Amount, Class). |
-| **Threshold Simulator** | What-if analysis on the real held-out scores: slider/exact value/presets, production vs proposed precision, recall, F1, TP/FP/TN/FN, flagged volume, confusion matrix, threshold curves, alert volume, and the PR trade-off. Scenarios can be saved, loaded, and deleted; **the production threshold is never changed**. |
-| **Explainability** | Global feature importance from the fitted model and individual TreeSHAP explanations (predictive influence, not causation). |
-| **Model Health** | Loading status, fingerprint, runtime-library check, held-out re-verification, saved metrics, confusion matrix, ROC and prediction distribution, evaluation history, workspace prediction volume/flag rate, an explicit list of what is not monitored, and an artifact inventory with SHA-256 hashes. |
-| **Audit Trail** | Sign-ins, analyses, alert and case actions, verdicts, notes, evidence, exports, scenario and settings changes — with time, user, action, record type and ID; filters by category, date, record, and scope; CSV export. No passwords or tokens are recorded. |
-| **Reports** | PDF risk summary and CSV exports: analysis history, alert review report, cases, audit trail, model performance summary, batch results. |
-| **Settings** | Profile, password change, session sign-out, landing-page and batch-queue preferences, theme guidance, data export, and clear-history with confirmation. |
+| **Dashboard** | Workflow metrics (transactions analyzed, suspicious, high-risk, awaiting review, under investigation, resolved), each linking to the matching records; scoring activity and risk mix for 7D / 30D / 90D / All; suspicious transactions to review; a held-out model snapshot kept visibly separate from live workspace activity; a one-click **summary report (PDF)** and CSV exports. New workspaces get a "try the demo" starting point. |
+| **Analyze Transaction** | Score one transaction from the real schema (Amount + V1–V28). Demo mode loads prepared rows in one click; values can also be pasted or edited individually instead of filling in 28 boxes. The result shows the fraud probability, risk band, model decision, a recommended next step, and a plain-language TreeSHAP explanation ("V14 raised the fraud risk strongly…") with the contribution chart. Flagged results become alerts automatically; any result can start an investigation. |
+| **Batch Analysis** | CSV upload with column and value validation (invalid rows are rejected with reasons, never imputed), a results table with suspicious rows highlighted, probability and risk band per row, CSV download, and previous batch runs. Flagged and high-risk rows join the alert queue with their explanations. A demo batch is available. |
+| **Fraud Alerts & Investigation** | **Alert queue:** alerts ranked by risk with priority, status, score and search filters, bulk actions, and a detail panel (score, recommendation, explanation, analyst verdict, notes, history). **Cases:** group alerts, set status (Open / Investigating / Escalated / Resolved), priority and assignee, add notes and evidence, record a verdict per transaction; a case cannot be resolved until every transaction has a verdict; a merged investigation timeline. **Audit trail:** every sign-in, analysis, review, case action, verdict, export and setting change, filterable and exportable. |
+| **Model Insights** | **Performance:** precision, recall, F1, ROC-AUC and PR-AUC each with a beginner-friendly explanation, the confusion matrix in plain language, class imbalance, and score distributions by actual class. **What drives predictions:** global feature importance and a feature reference. **Threshold trade-off:** what-if analysis on the real held-out scores, with saved scenarios — the production threshold is never changed. **Model details:** load status, fingerprint, runtime-library check, held-out re-verification, ROC curve, evaluation history, workspace monitoring (and what is *not* monitored), and an artifact inventory with SHA-256 hashes. |
+
+Account settings (profile, password, landing page, batch preferences, data export, clear history) are under the avatar menu. The top bar searches alert (`AN-`), case (`CS-`) and batch (`BT-`) IDs; the bell opens pending alerts.
+
+## Demo mode
+
+The demo uses **real rows from the public dataset's held-out test set**, chosen to show every outcome, so a reviewer can try the full workflow without preparing data:
+
+| Demo | Actual label | Model outcome |
+|---|---|---|
+| Routine legitimate transaction | Legitimate | Low risk, not flagged |
+| Unusual but legitimate | Legitimate | Moderate score, not flagged |
+| Legitimate, but flagged | Legitimate | False alarm |
+| Fraud the model caught | Fraud | Flagged (true positive) |
+| Fraud scored high, not flagged | Fraud | High risk but below the threshold |
+| Fraud the model missed | Fraud | Low risk (false negative) |
+
+Each demo shows its source row and actual label next to the live result, and a provenance note is stored on the saved alert so demo activity is never mistaken for real customer activity. The demo batch holds 250 held-out rows with labels removed; fraud is deliberately over-represented (25 of 250) so the queue has examples, and the page says so.
+
+The files (`models/demo_transactions.json`, `models/demo_batch.csv.gz`) are produced by `python scripts/build_demo_transactions.py`, which selects rows deterministically from `reports/metrics/heldout_scores.csv.gz`, re-scores them with the unchanged model, and refuses to write if any score differs. The app checks the stored model fingerprint and falls back to the original two samples if the demo file does not match the loaded model.
+
+## Risk scoring
+
+`Risk score = model fraud probability × 100`
+
+| Score | Band | Guidance |
+|---:|---|---|
+| 0–29.99 | Low | Low model-estimated fraud risk. |
+| 30–59.99 | Medium | Review may be appropriate. |
+| 60–79.99 | High | Additional verification recommended. |
+| 80–100 | Critical | Strong model-estimated signal; escalate for investigation. |
+
+Whether a transaction is **flagged** is decided separately by the validation-selected threshold; the band is a human-readable severity layer used for alert priority. Critical is kept as a fourth band (rather than folding it into High) because stored alerts, case priorities, configuration and tests all rely on it. Every band is shown with a text label, never colour alone.
 
 ## Architecture
 
 ```text
 OpenML 1597
   → schema and data-quality validation
-  → stratified, duplicate-group-aware train / validation / test split
+  → stratified, duplicate-group-aware train / validation / test split (seed 42)
   → deterministic feature engineering inside each model pipeline
-  → training-fitted imputation/scaling
-  → weighted Logistic Regression + weighted XGBoost
-  → validation PR-AUC model selection
-  → validation-only F1 threshold selection
+  → training-fitted imputation and scaling
+  → weighted Logistic Regression and weighted XGBoost
+  → validation PR-AUC model selection, validation-only F1 threshold selection
   → one final held-out test evaluation
-  → saved pipeline, metrics, figures, importance, and demo samples
+  → saved pipeline, metrics, figures, importance, demo rows
   → Streamlit application (services/ + ui/)
 ```
-
-### Application layers
 
 ```text
 app.py               entry point: auth gate, navigation, shell
 services/            no Streamlit imports
-  auth.py            Argon2id hashing, sessions, lockout, profile/preferences
-  db.py              SQLite connection, schema, and versioned migrations (PRAGMA user_version)
+  auth.py            Argon2id hashing, sessions, lockout, profile and preferences
+  db.py              SQLite connection, schema, versioned migrations (PRAGMA user_version)
   repository.py      alerts (analyses), notes, feedback, review events, batches, scenarios, exports
-  cases.py           cases, case-alert links, notes, evidence attachments, timeline
+  cases.py           cases, case-alert links, notes, evidence, timeline
   audit.py           audit-trail queries and action labels
-  evaluation.py      threshold sweeps and confusion matrices on the saved held-out scores
-  dataset.py         historical dataset loading and pattern statistics
   inference.py       loads saved artifacts; scores via the unchanged pipeline; TreeSHAP
+  evaluation.py      threshold sweeps on the saved held-out scores
+  demo.py            demo transactions and demo batch (fingerprint-checked)
+  inputs.py          parsing pasted V1–V28 values
   batch.py           CSV parsing and validation
   analytics.py       evaluation view of test_metrics.json
-  reports.py         CSV + PDF builders (matplotlib)
+  reports.py         CSV and PDF builders
+  dataset.py         historical-dataset statistics (library and tests only; no page)
 ui/
-  theme.py           design tokens, CSS, Plotly style (light + dark)
-  components.py      page header, metric strip, badges, cards, formatters
+  theme.py           design tokens, CSS, Plotly style
+  components.py      page header, workflow strip, metrics, plain-language explanations
   charts.py          Plotly figures
-  shell.py, nav.py   sidebar, top bar, global ID search, sign-out dialog, page registry
+  routes.py          the five sections and redirects from retired pages (pure data)
+  nav.py, shell.py   page registry, sidebar, top bar, global ID search
   alert_panel.py     shared alert detail and create-case dialog
-  views/             one module per page
+  views/             one module per section (alerts.py and insights.py host sub-views)
 ```
 
-Prediction still flows through `model.predict_proba(raw_dataframe)` and `src/risk_engine.probability_to_risk`; the UI does not alter features, preprocessing, threshold, or the model.
-
-The test labels are not used for model or threshold selection. Identical feature rows are grouped so they cannot cross split boundaries. The saved model owns feature engineering and preprocessing, so `model.predict_proba(raw_dataframe)` is the deployment contract.
+Prediction always flows through `model.predict_proba(raw_dataframe)` and `src/risk_engine.probability_to_risk`; the UI never alters features, preprocessing, the threshold, or the model.
 
 ## Dataset
 
-The project downloads [OpenML dataset 1597](https://www.openml.org/d/1597), the anonymized ULB/Worldline credit-card fraud benchmark. It contains V1–V28, Amount, and Class. Some representations include Time; the pipeline treats it as optional.
+[OpenML dataset 1597](https://www.openml.org/d/1597), the anonymized ULB/Worldline credit-card fraud benchmark: V1–V28 (PCA components without disclosed meaning), Amount, and Class; Time is optional.
 
-- No merchant, customer, location, device, browser, or transaction-history features are invented.
-- Missing values, numeric validity, duplicates, and class distribution are reported before training.
-- The benchmark is severely imbalanced, so accuracy is not the primary metric.
-
-Raw data is reproducibly downloaded and excluded from Git.
+- No merchant, customer, location, device, browser, or history fields are invented anywhere.
+- The data is severely imbalanced, so precision, recall, F1 and PR-AUC are the primary metrics.
+- Raw data is downloaded reproducibly and excluded from Git.
 
 ## Machine-learning pipeline
 
 1. Validate schema, target, numeric values, missing values, duplicates, and label distribution.
-2. Create deterministic Amount transforms: `log1p`, square root, zero flag, and squared Amount.
-3. Create safe elapsed-time transforms only if Time is present.
-4. Create 60/20/20 group-aware stratified train/validation/test splits with seed 42.
-5. Fit preprocessing on training rows only.
-6. Train class-weighted Logistic Regression and XGBoost using a training-derived imbalance weight.
-7. Select the model by validation PR-AUC.
-8. Select its threshold on validation data by maximum F1, breaking ties with higher recall.
-9. Freeze the pipeline and threshold, then evaluate once on the held-out test set.
+2. Create deterministic Amount transforms: `log1p`, square root, zero flag, squared Amount (elapsed-time transforms only if Time is present).
+3. Split 60/20/20, stratified and duplicate-group-aware, seed 42.
+4. Fit preprocessing on training rows only.
+5. Train class-weighted Logistic Regression and XGBoost.
+6. Select the model by validation PR-AUC and its threshold by validation F1 (ties broken by higher recall).
+7. Freeze the pipeline and threshold, then evaluate once on the held-out test set.
 
-Generated metrics are stored in `reports/metrics/`; they are never fabricated or hardcoded in the app. Run training to refresh the metrics below and dashboard artifacts.
+Metrics live in `reports/metrics/`. `reports/metrics/heldout_scores.csv.gz` (56,962 rows: source row, probability, label) is produced by `python scripts/build_heldout_scores.py`, which reproduces the split, scores the test rows with the unchanged model, and writes only if the confusion matrix matches `test_metrics.json` exactly (`[[56859, 4], [18, 81]]`).
 
-## Risk scoring
+## Run locally
 
-`Risk Score = model fraud probability × 100`
+Python 3.11 or newer.
 
-| Score | Category | Guidance |
-|---:|---|---|
-| 0–29.99 | LOW | Low model-estimated fraud risk. |
-| 30–59.99 | MEDIUM | Review may be appropriate. |
-| 60–79.99 | HIGH | Additional verification recommended. |
-| 80–100 | CRITICAL | Strong model-estimated signal; consider blocking or enhanced review. |
-
-The independently selected fraud-decision threshold determines whether a transaction is flagged for review; the risk band provides a human-readable severity layer.
-
-## Explainability
-
-The dashboard reads actual importance values from the selected fitted model. XGBoost uses its learned feature importance; Logistic Regression uses absolute fitted coefficients. Feature importance represents model influence and should not be interpreted as causation. The anonymized PCA features do not support assumed business meanings.
-
-## Local installation
-
-Python 3.11 or newer is recommended.
-
-> **Pinned model libraries.** `models/final_model.joblib` is a pickled scikit-learn/XGBoost pipeline, so it must be loaded with the library versions pinned in `requirements.txt` (`xgboost==2.1.4`, `scikit-learn==1.8.0`). XGBoost 3.x cannot unpickle it and fails with `input stream corrupted` even though the file is intact. If you see that message, run `pip install -r requirements.txt` in the active environment and restart the app.
+> **Pinned model libraries.** `models/final_model.joblib` is a pickled scikit-learn/XGBoost pipeline and must be loaded with the versions in `requirements.txt` (`xgboost==2.1.4`, `scikit-learn==1.8.0`). XGBoost 3.x fails with `input stream corrupted` even though the file is intact; reinstall the requirements if you see it.
 
 ```powershell
 git clone https://github.com/Kashish-13/ai-risk-manager.git
@@ -134,19 +141,14 @@ pytest
 streamlit run app.py
 ```
 
-Open http://localhost:8501, choose **Create an account**, and sign in. On macOS/Linux, activate with `source .venv/bin/activate`.
-
-The repository includes the compact runtime model and report artifacts, so the app does not retrain at startup. To reproduce the model, run `python scripts/download_data.py` then `python scripts/train_model.py`.
-
-**Held-out scores and the Pattern Explorer.** The Threshold Simulator and Model Health curves read `reports/metrics/heldout_scores.csv.gz` (committed, 56,962 rows: source row, fraud probability, actual label). It was produced by `python scripts/build_heldout_scores.py`, which reproduces the original seed-42 split, scores the test rows with the unchanged `final_model.joblib`, and writes the file only if the confusion matrix matches `test_metrics.json` exactly (`[[56859, 4], [18, 81]]`). The Pattern Explorer additionally needs the raw dataset: run `python scripts/download_data.py` (≈150 MB, git-ignored); without it the page explains how to get it.
+Open http://localhost:8501, create an account, and sign in; then try **Analyze Transaction → Demo mode**. On macOS/Linux activate with `source .venv/bin/activate`. The runtime model and evaluation artifacts are committed, so nothing is retrained at startup. To reproduce the model: `python scripts/download_data.py` then `python scripts/train_model.py`.
 
 ## Authentication, data, and privacy
 
-- **Prototype authentication.** Accounts live in a local SQLite database (`data/app/airm.sqlite3`, git-ignored). Passwords are hashed with Argon2id; session tokens are random, stored only as SHA-256 hashes, revoked on sign-out, and expire after 30 idle minutes or 12 hours. Five failed sign-ins lock an email for 15 minutes. Reloading the browser tab ends the session (Streamlit has no secure server-set cookie). A public deployment needs a managed identity provider (SSO/OIDC), HTTPS, MFA, and persistent secure cookies.
-- **What is stored:** application-generated IDs, timestamps, Amount, model outputs, review status, notes, verdicts, cases, case evidence files that an analyst explicitly attaches (stored in SQLite with their SHA-256), threshold scenarios, and audit events. **V1–V28 inputs and uploaded batch CSVs are never stored.**
-- **Access:** an analyst sees their own alerts and cases plus cases assigned to them (and those cases' linked alerts). Only an alert's owner can link it to a case; an alert belongs to at most one case.
-- **Schema migrations:** the database carries a schema version (`PRAGMA user_version`, now 2). Opening an older database adds the new tables and columns in place; nothing is dropped.
-- **Analyst feedback** is stored separately from model predictions, is not treated as ground truth, and is never used to retrain the model.
+- **Prototype authentication.** Local accounts in SQLite (`data/app/airm.sqlite3`, git-ignored). Argon2id password hashing; random session tokens stored only as SHA-256 hashes, revoked on sign-out, expiring after 30 idle minutes or 12 hours; five failed sign-ins lock an email for 15 minutes. Reloading the tab ends the session. A public deployment needs SSO/OIDC, HTTPS, MFA, and secure cookies.
+- **Stored:** generated IDs, timestamps, Amount, model outputs, review status, notes, verdicts, cases, explicitly attached evidence (with SHA-256), threshold scenarios, and audit events. **V1–V28 inputs and uploaded CSVs are never stored.**
+- **Access:** analysts see their own alerts and cases plus cases assigned to them.
+- **Analyst verdicts** are stored separately from model predictions, are not treated as ground truth, and never retrain the model.
 - Set `AIRM_DB_PATH` to use a different database file.
 
 ## Testing
@@ -155,72 +157,50 @@ The repository includes the compact runtime model and report artifacts, so the a
 pytest
 ```
 
-The suite covers the original ML contracts plus cases (lifecycle, permissions, resolve-needs-verdicts, attachments, cascade deletes, migration from schema v1), the audit trail, the threshold sweep against scikit-learn, re-verification of the held-out scores, batch TreeSHAP equality with single-row explanations, authentication (hashing, validation, lockout, sessions, password change), persistence and user isolation, the investigation workflow, batch CSV validation, score consistency with the original prediction path, exact metric display, TreeSHAP additivity, report generation, and an app-level check that every page renders and that signed-out users only see sign-in.
+The suite covers the ML contracts (feature order, preprocessing, threshold behaviour, score consistency with the original prediction path, TreeSHAP additivity, exact metric display, held-out re-verification), demo rows (live scores equal the verified held-out probabilities; labels match; fingerprint fallback), authentication, persistence and user isolation, batch validation, alerts, cases (lifecycle, permissions, resolve-needs-verdicts, attachments, migrations), the audit trail, threshold sweeps, reports, navigation and redirects from retired pages, and an app-level render of every section and sub-view.
 
-### Latest verification (feature/premium-dashboard-redesign)
+If `pytest` cannot create its temporary folder on Windows (`PermissionError` under `%TEMP%\pytest-of-<user>`), run `pytest -p no:cacheprovider --basetemp=.\.pytest_tmp`.
 
-| Check | Result |
-| --- | --- |
-| `pytest` (full suite) | **107 passed** in both the global environment and the project `.venv` (also with `-W error::DeprecationWarning`): the 76 earlier tests plus cases/audit/migration, evaluation and simulator, batch explanations, every one of the 14 pages, focused alert/case views, and pages after verdicts exist |
-| Import and lint | `python -c "import app"` passes; `pyflakes` reports nothing |
-| Browser walkthrough (Playwright, light and dark) | Fresh database sign-up; single and batch scoring; all 14 pages without errors in both themes; alert found via global search → case created → priority and status changed → note and evidence attached → resolving refused until a verdict exists → verdict recorded → case resolved; threshold scenario saved; audit events present for every step |
-| Model artifacts | `models/` and the saved metrics are unchanged; fingerprint `a3937118e023`; the held-out scores reproduce the saved confusion matrix exactly |
+## Deployment (Streamlit Community Cloud)
 
-If `pytest` cannot create its temporary directory on Windows (a `PermissionError` under `%TEMP%\pytest-of-<user>`), point it at a writable folder: `pytest -p no:cacheprovider --basetemp=.\.pytest_tmp`.
-
-## Streamlit Community Cloud deployment
-
-1. Push this repository to GitHub.
-2. In Streamlit Community Cloud, create an app with:
-   - Repository: `Kashish-13/ai-risk-manager`
-   - Branch: `main`
-   - Main file path: `app.py`
-3. Deploy. No API key or secret is required.
-
-Streamlit Community Cloud storage is ephemeral: the SQLite database (accounts and analyses) resets when the app restarts. Use it for demos only.
-
-The app uses repository-relative `pathlib` paths and contains no Windows-only runtime paths.
+Create an app from this repository with main file `app.py`. No secrets are required. Storage there is ephemeral, so the SQLite database resets on restart — use it for demos only.
 
 ## Repository structure
 
 ```text
-├── app.py                    # Streamlit entry point (auth gate + navigation)
-├── .streamlit/config.toml    # light and dark themes, upload limit
+├── app.py                    # entry point (auth gate + navigation)
+├── .streamlit/config.toml    # light theme, upload limit
 ├── config/config.yaml        # data, model, split, and risk settings
 ├── data/                     # reproducible dataset area; data/app/ holds the local database
-├── legacy/                   # previous single-file dashboard, kept for reference
-├── models/                   # deployable fitted pipeline and metadata
-├── reports/                  # genuine metrics JSON and evaluation figures
-├── scripts/                  # data download and training
-├── services/                 # auth, database, inference, batch, reports
+├── legacy/                   # earlier single-file dashboards, kept for reference only
+├── models/                   # fitted pipeline, metadata, threshold, demo rows
+├── reports/                  # metrics JSON, held-out scores, evaluation figures
+├── scripts/                  # data download, training, held-out scores, demo rows
+├── services/                 # business logic (no Streamlit)
 ├── src/                      # validation, features, training, evaluation, inference
-├── tests/                    # ML contract tests + application tests
-├── ui/                       # design system, shell, and page views
+├── tests/                    # ML contract and application tests
+├── ui/                       # design system, shell, section views
 └── requirements.txt
 ```
 
 ## Limitations
 
-- Historical public benchmark rather than live payment-network data.
-- Anonymized PCA signals limit business-level interpretation.
-- No merchant, account, customer, device, or geographic context.
-- False positives and false negatives remain possible.
-- Model drift, security, privacy, fairness, latency, monitoring, and threshold governance need production validation.
-- Local prototype authentication (see above); sessions do not survive a browser reload.
-- Light/dark theme is switched from Streamlit's menu (⋮ → Settings), not from the app's own Settings page.
-- The model artifacts record no version number or training date; the SHA-256 fingerprint is the identifier.
-- Input drift and live accuracy are not monitored: V1–V28 are never stored and scored transactions have no ground-truth labels. Model Health says so explicitly.
-- Threshold Simulator figures come from the held-out test set already used for the final evaluation; picking a new production threshold should be re-done on validation data.
-- The Pattern Explorer requires the raw dataset download; the first load takes a few seconds.
-- Evidence files live inside the SQLite database (5 MB limit per file); there is no virus scanning.
+- Historical public benchmark, not live payment data; anonymized PCA features limit business interpretation, and there is no merchant, customer, device, or location context.
+- False positives and false negatives remain (4 and 18 on the held-out set).
+- Demo rows are real held-out rows shown with their labels; they were part of the final evaluation, not new data.
+- Input drift and live accuracy are not monitored: V1–V28 are never stored and workspace transactions have no labels. The app says so.
+- Threshold-trade-off figures use the held-out test set already used for evaluation; choosing a new production threshold should be redone on validation data.
+- The model artifacts carry no version number or training date; the SHA-256 fingerprint is the identifier.
+- Local prototype authentication; sessions do not survive a browser reload. Evidence files live in SQLite (5 MB each) without virus scanning.
+- The app is designed for the light theme; Streamlit's own menu can still switch to dark, which uses a fallback palette.
 
 ## Future improvements
 
-- Temporal/out-of-time validation and probability calibration.
+- Out-of-time validation and probability calibration.
 - Drift, data-quality, and live performance monitoring.
-- Governed cost-sensitive threshold selection by business segment.
-- Authorized merchant/customer context and human-review feedback loops.
-- Secure API serving, managed identity (SSO/MFA), and production observability.
+- Cost-sensitive threshold governance.
+- Authorized merchant and customer context, and governed feedback loops.
+- Secure API serving, managed identity, and production observability.
 
 ## License
 
